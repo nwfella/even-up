@@ -39,6 +39,14 @@ async function clickBtn(api, id) {
   await sleep(110);
   return r;
 }
+async function clickReal(api, id) {
+  const pt = await J(api, "const el=document.getElementById('" + id + "'); if(!el) return null; el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect(); return {x:r.left+r.width/2, y:r.top+r.height/2};");
+  if (!pt) throw new Error("no control " + id);
+  await api.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+  await api.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+  await sleep(200);
+  return "ok";
+}
 async function setSelect(api, id, value) {
   await J(api, "const el=document.getElementById('" + id + "'); el.value='" + value + "'; el.dispatchEvent(new Event('change',{bubbles:true})); return el.value;");
   await sleep(90);
@@ -50,7 +58,32 @@ async function typeInto(api, id, text) {
 
 const READY = "(() => { const h = window.EVENUP; return !!(h && document.querySelectorAll('#board .sq').length === 64 && document.getElementById('presetRow').children.length >= 6); })()";
 async function reloadReady(api, wait = 400) { await api.reload(wait); return api.poll(READY, 20000); }
-const WAIT_CONN = "(() => { const s = window.EVENUP.state(); return s.conn === 'live' || s.conn === 'down'; })()";
+/* wait for a live relay, not merely a settled one: "down" is a transient state the
+   app retries out of on its own, so treating it as an answer makes the gate flaky */
+const WAIT_CONN = "(() => { const s = window.EVENUP.state(); return s.conn === 'live'; })()";
+
+    const FS_GEO = `
+      const r = document.getElementById('board').getBoundingClientRect();
+      const cells = [...document.querySelectorAll('#board .sq')].map(el => el.getBoundingClientRect());
+      const rows = new Set(cells.map(c => Math.round(c.top))).size;
+      const cols = new Set(cells.map(c => Math.round(c.left))).size;
+      const maxd = Math.max(...cells.map(c => Math.abs(c.width - c.height)));
+      return JSON.stringify({
+        iw: innerWidth, ih: innerHeight,
+        w: Math.round(r.width), h: Math.round(r.height),
+        top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom),
+        rows: rows, cols: cols, maxd: +maxd.toFixed(2),
+        fullscreen: !!document.fullscreenElement,
+        headerShown: getComputedStyle(document.querySelector('header.top')).display !== 'none',
+        sideShown: getComputedStyle(document.querySelector('.side')).display !== 'none',
+        footerShown: getComputedStyle(document.querySelector('footer')).display !== 'none',
+        statusShown: getComputedStyle(document.getElementById('status')).display !== 'none',
+        controlsShown: !document.getElementById('playControls').hidden,
+        scrollH: document.documentElement.scrollHeight, clientH: document.documentElement.clientHeight,
+        sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth
+      });
+    `;
+
 
 /* every glyph on the board must be the piece the core says is there */
 const BOARD_VS_CORE = `
@@ -86,6 +119,7 @@ const BOARD_VS_CORE = `
     eq("boots into the setup phase", boot.state.phase, "setup");
     eq("setup card is shown, game card hidden", [boot.dom.setupShown, boot.dom.gameShown].join(","), "true,false");
     eq("invite card is hidden in setup", boot.dom.inviteShown, false);
+    eq("the full screen button is not offered during setup", await J(api, "return document.getElementById('btnFs').hidden;"), true);
     eq("status invites the player to set a handicap", boot.dom.status, "Set the handicap");
     eq("six handicap chips are offered", boot.chips, 6);
     eq("fresh boot uses the Midnight theme", boot.dom.theme, "midnight");
@@ -401,6 +435,99 @@ const BOARD_VS_CORE = `
     await J(api, "window.dispatchEvent(new Event('resize')); 1");
     await sleep(250);
 
+
+    /* ============================================================ */
+    /* full screen mode                                              */
+    /* ============================================================ */
+    console.log("\n-- full screen --");
+    const fsNormalW = await J(api, "return Math.round(document.getElementById('board').getBoundingClientRect().width);");
+    eq("not in full screen to begin with", await J(api, "return window.EVENUP.dom().fsClass;"), false);
+    eq("the exit button is parked while not in full screen", await J(api, "return window.EVENUP.dom().fsExitHidden;"), true);
+    eq("the header button invites full screen", await J(api, "return window.EVENUP.dom().fsLab;"), "Full screen");
+    eq("the full screen button is on offer while a game is on", await J(api, "return document.getElementById('btnFs').hidden;"), false);
+
+    await clickReal(api, "btnFs");
+    await sleep(350);
+    let g = JSON.parse(await J(api, FS_GEO));
+    const fsMvBefore = await J(api, "return window.EVENUP.game().mv.length;");
+    eq("a real click turns full screen on", await J(api, "return window.EVENUP.dom().fsClass;"), true);
+    eq("the state records it", await J(api, "return window.EVENUP.state().fs;"), true);
+    eq("the header steps aside", g.headerShown, false);
+    eq("the side cards step aside", g.sideShown, false);
+    eq("the footer steps aside", g.footerShown, false);
+    eq("the status line stays on screen", g.statusShown, true);
+    eq("the play controls stay on screen", g.controlsShown, true);
+    eq("the exit button appears", await J(api, "return window.EVENUP.dom().fsExitHidden;"), false);
+    eq("the header button now offers the way out", await J(api, "return window.EVENUP.dom().fsLab;"), "Exit full screen");
+    eq("the board is square", g.w, g.h);
+    eq("the board is still an 8 x 8 lattice", g.rows + "x" + g.cols, "8x8");
+    check("cells are still square when the board is huge", g.maxd <= 2, "max |w-h| " + g.maxd);
+    check("the board grew to fill the short side of the window", g.w > fsNormalW && g.w >= Math.min(g.iw, g.ih) * 0.75, "board " + g.w + " was " + fsNormalW + " in " + g.iw + "x" + g.ih);
+    check("the board sits inside the viewport", g.left >= 0 && g.top >= 0 && g.right <= g.iw + 1 && g.bottom <= g.ih + 1, JSON.stringify(g));
+    check("full screen adds no scrollbar", g.scrollH <= g.clientH + 1, g.scrollH + " > " + g.clientH);
+
+    /* the board is still playable at that size: a real click on a real square */
+    await clickSq(api, "a2");
+    await clickSq(api, "a4");
+    await sleep(150);
+    eq("a move can be played in full screen", await J(api, "return window.EVENUP.game().mv.length;"), fsMvBefore + 1);
+    eq("and it lands in the move list", await J(api, "return window.EVENUP.dom().moves.filter(function (t) { return t; }).pop();"), "a4");
+    await api.screenshot(path.join(SHOTS, "desktop-fullscreen.png"), { fullPage: false });
+
+    /* a phone-sized viewport in full screen */
+    await api.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    await J(api, "window.dispatchEvent(new Event('resize')); 1");
+    await sleep(300);
+    g = JSON.parse(await J(api, FS_GEO));
+    check("390px in full screen: no horizontal overflow", g.sw <= g.cw + 1, "scrollWidth " + g.sw + " clientWidth " + g.cw);
+    eq("390px in full screen: the board is square", g.w, g.h);
+    check("390px in full screen: the board uses the width", g.w >= 340, String(g.w));
+    check("390px in full screen: the board fits", g.right <= g.iw + 1 && g.bottom <= g.ih + 1, JSON.stringify(g));
+    check("390px in full screen: still no scrollbar", g.scrollH <= g.clientH + 1, g.scrollH + " > " + g.clientH);
+    await api.screenshot(path.join(SHOTS, "phone-fullscreen.png"), { fullPage: false });
+
+    await api.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await J(api, "window.dispatchEvent(new Event('resize')); 1");
+    await sleep(300);
+
+    /* leaving: the layout must come back exactly as it was */
+    await clickReal(api, "btnFsExit");
+    await sleep(350);
+    g = JSON.parse(await J(api, FS_GEO));
+    eq("the exit button leaves full screen", await J(api, "return window.EVENUP.dom().fsClass;"), false);
+    eq("the state forgets it", await J(api, "return window.EVENUP.state().fs;"), false);
+    eq("the header is back", g.headerShown, true);
+    eq("the side cards are back", g.sideShown, true);
+    eq("the exit button hides again", await J(api, "return window.EVENUP.dom().fsExitHidden;"), true);
+    eq("the board is back to its normal size", g.w, fsNormalW);
+    eq("the browser is out of full screen too", g.fullscreen, false);
+    eq("the game carried on through it", await J(api, "return window.EVENUP.game().mv.length;"), fsMvBefore + 1);
+
+    /* Escape is the other way out */
+    await clickReal(api, "btnFs");
+    await sleep(300);
+    eq("full screen again", await J(api, "return window.EVENUP.state().fs;"), true);
+    await api.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await api.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(350);
+    eq("Escape leaves full screen", await J(api, "return window.EVENUP.state().fs;"), false);
+    eq("and the page is whole again", await J(api, "return window.EVENUP.dom().fsClass;"), false);
+    check("no console errors after full screen", api.errors.length === 0, api.errors.join(" | "));
+
+    /* New game leaves full screen with it — setup lives in the side card */
+    await clickReal(api, "btnFs");
+    await sleep(300);
+    eq("back in full screen for the last check", await J(api, "return window.EVENUP.state().fs;"), true);
+    await clickBtn(api, "btnNew");
+    await sleep(250);
+    eq("New game leaves full screen", await J(api, "return window.EVENUP.state().fs;"), false);
+    eq("and lands in setup", await J(api, "return window.EVENUP.state().phase;"), "setup");
+    eq("with the setup card on screen", await J(api, "return window.EVENUP.dom().setupShown;"), true);
+    eq("the full screen button is parked in setup", await J(api, "return document.getElementById('btnFs').hidden;"), true);
+    await clickBtn(api, "btnPlayLocal");
+    await sleep(250);
+    eq("a fresh game is ready for the next section", await J(api, "return window.EVENUP.state().phase;"), "play");
+
     /* ============================================================ */
     /* themes: measured contrast                                     */
     /* ============================================================ */
@@ -495,7 +622,7 @@ const BOARD_VS_CORE = `
     await J(host, "window.EVENUP.setNames('Schlibbs','Nate'); return true;");
     await sleep(100);
     await clickBtn(host, "btnPlayRemote");
-    const live = await host.poll(WAIT_CONN, 20000);
+    const live = await host.poll(WAIT_CONN, 25000);
     eq("host reaches a live relay", live, true);
     eq("host relay state is live", await J(host, "return window.EVENUP.relayState();"), "live");
     const st = await J(host, "const h=window.EVENUP; return {state:h.state(), dom:h.dom()};");
@@ -519,7 +646,7 @@ const BOARD_VS_CORE = `
     await withPage({ url: link, width: 1280, height: 1000, dpr: 1, mobile: false, waitMs: 1600 }, async (guest) => {
       eq("guest page launched on the link", guest.attempt, 1);
       check("guest becomes ready", (await guest.poll(READY, 20000)) === true);
-      const live2 = await guest.poll(WAIT_CONN, 20000);
+      const live2 = await guest.poll(WAIT_CONN, 25000);
       eq("guest reaches a live relay", live2, true);
       let g = await J(guest, "const h=window.EVENUP; return {state:h.state(), game:h.game(), dom:h.dom(), view:h.view()};");
       eq("guest joins the same room", g.state.room, st.state.room);

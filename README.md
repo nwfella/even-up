@@ -10,7 +10,11 @@ One `index.html`, zero dependencies, no build step for what ships, no server, no
 - **Full rules**, from the perft-verified move generator in [perft](https://github.com/nwfella/perft): castling rights recomputed from what is actually on the board, en passant, under-promotion, checkmate/stalemate, threefold, fifty-move, insufficient material.
 - **Three ways to play**: pass & play on one device, a live room across two devices, or a link you send after each move.
 - **Hint** — asks the built-in engine (Web Worker) for a move and highlights it. Never plays it for you.
-- A score card (names, material, whose turn it is), a SAN move list, resign, rematch with colours swapped.
+- **Full screen** — one click puts the board over the whole window (real browser full screen where
+  allowed, a fill-the-viewport fallback where it is not). The status line, Hint/Flip/Resign and an
+  *Exit full screen* button stay on a strip underneath; Esc leaves, and the board keeps working at
+  that size on a phone or a desktop.
+- A score card (names, material, whose turn it is), SAN move list, resign, rematch with colours swapped.
 - Five colour themes, including an amber low-blue one, all measured for contrast.
 
 ## Why there is no backend
@@ -48,7 +52,7 @@ Open the page, take pieces off, then:
 
 ```bash
 node scripts/verify_app.js      # tier 1: 240 assertions, Node only
-node scripts/browser_check.js   # tier 2: 266 assertions, real Chrome over CDP
+node scripts/browser_check.js   # tier 2: 311 assertions, real Chrome over CDP
 npm run verify:all
 ```
 
@@ -58,10 +62,12 @@ result detection, the link codec (round trips, unicode names, hostile input), th
 the static packaging.
 
 Tier 2 drives real Chrome: real mouse clicks on the squares, the handicap flow, promotion bar,
-resign/rematch, checkmate, the link fallback with nobody in the room, **two separate browsers in
-one live room** (both directions), a stale link catching up, responsive layout at
-1500/1024/768/390/320 px with cell geometry, the five themes' computed contrast ratios, and zero
-console errors throughout.
+resign/rematch, checkmate, **full screen** (a trusted click, the header stepping aside, the board
+growing to the short side of the window, a move played at that size, a 390 px pass, exit by button
+and by Esc, and the exact restoration of the normal layout), the link fallback with nobody in the
+room, **two separate browsers in one live room** (both directions), a stale link catching up,
+responsive layout at 1500/1024/768/390/320 px with cell geometry, the five themes' computed
+contrast ratios, and zero console errors throughout.
 
 `node scripts/browser_check.js --url=https://nwfella.github.io/even-up/` gates the deployed copy.
 

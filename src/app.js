@@ -37,7 +37,8 @@
     mode: "local", room: null,
     flip: false,
     sel: -1, targets: [], promo: null, hint: null,
-    conn: "off", thinking: false, confirmResign: false, waiting: false
+    conn: "off", thinking: false, confirmResign: false, waiting: false,
+    fs: false               /* board fills the screen; nothing is persisted */
   };
 
   /* ---------------- small helpers ---------------- */
@@ -216,6 +217,10 @@
     renderMoves();
     renderSetup();
     renderInvite();
+    $("btnFsExit").hidden = !S.fs;
+    $("btnFs").hidden = inSetup;          /* setup is a side-card job; full screen is for play */
+    $("btnFs").textContent = S.fs ? "Exit full screen" : "Full screen";
+    if (S.fs) fitFs();
   }
 
   function renderBoard() {
@@ -502,6 +507,7 @@
     publishState(0);
   }
   function enterSetup(keep) {
+    if (S.fs) setFs(false);
     relayStop();
     S.mode = "local"; S.room = null;
     S.waiting = false; S.conn = "off";
@@ -529,6 +535,47 @@
     commit(Core.normalizeState(Object.assign({}, S.state, { res: loser })));
   }
   function flip() { S.flip = !S.flip; render(); save(); }
+
+  /* Full screen: the board fills the window and everything else steps aside.
+     Two layers on purpose — the Fullscreen API where the browser allows it,
+     and a CSS-only fill-the-viewport mode underneath, so a refused or
+     unsupported request still gives a full-screen board. */
+  function fitFs() {
+    if (!S.fs) return;
+    const col = document.querySelector(".boardcol");
+    const wrap = $("boardWrap");
+    if (!col || !wrap) return;
+    const kids = [];
+    for (let i = 0; i < col.children.length; i++) {
+      const c = col.children[i];
+      if (c !== wrap && !c.hidden) kids.push(c);
+    }
+    let used = 16 + 4 * (kids.length + 1);          /* padding + gaps */
+    kids.forEach(function (c) { used += c.getBoundingClientRect().height; });
+    const size = Math.max(180, Math.floor(Math.min(col.clientWidth - 16, col.clientHeight - used)));
+    wrap.style.width = size + "px";
+    wrap.style.height = size + "px";
+  }
+  function setFs(on) {
+    on = !!on;
+    if (S.fs === on) return;
+    S.fs = on;
+    document.documentElement.classList.toggle("fs", on);
+    const el = document.documentElement;
+    if (on) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) { try { const p = req.call(el); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+    } else {
+      $("boardWrap").style.width = "";
+      $("boardWrap").style.height = "";
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if ((document.fullscreenElement || document.webkitFullscreenElement) && ex) {
+        try { const p = ex.call(document); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      }
+    }
+    render();
+  }
+  function toggleFs() { setFs(!S.fs); }
 
   function save() {
     try {
@@ -900,6 +947,18 @@
     $("btnResignNo").addEventListener("click", function () { S.confirmResign = false; render(); });
     $("btnResignYes").addEventListener("click", doResign);
     $("btnCopy").addEventListener("click", copyInvite);
+    $("btnFs").addEventListener("click", toggleFs);
+    $("btnFsExit").addEventListener("click", function () { setFs(false); });
+    ["fullscreenchange", "webkitfullscreenchange"].forEach(function (ev) {
+      document.addEventListener(ev, function () {
+        /* the browser dropped full screen (Esc): leave the mode with it */
+        if (S.fs && !(document.fullscreenElement || document.webkitFullscreenElement)) setFs(false);
+      });
+    });
+    document.addEventListener("keydown", function (e) {
+      if ((e.key === "Escape" || e.key === "Esc") && S.fs) setFs(false);
+    });
+    window.addEventListener("resize", function () { if (S.fs) fitFs(); });
 
     const h = parseHash();
     if (h.room || h.state) {
@@ -929,7 +988,7 @@
       return {
         phase: S.phase, mode: S.mode, room: S.room, side: S.side, removed: S.removed.slice(),
         sel: S.sel, targets: S.targets.slice(), promo: S.promo, conn: Mq.state, waiting: S.waiting,
-        me: meSide(), flip: S.flip, thinking: S.thinking, preset: S.presetId,
+        me: meSide(), flip: S.flip, thinking: S.thinking, preset: S.presetId, fs: S.fs,
         broker: BROKERS[Mq.broker % BROKERS.length]
       };
     },
@@ -962,13 +1021,18 @@
         themeValue: $("selTheme").value,
         metaColor: document.querySelector('meta[name="theme-color"]').content,
         resignDisabled: $("btnResign").disabled, hintDisabled: $("btnHint").disabled,
-        flipLab: $("btnFlip").textContent
+        flipLab: $("btnFlip").textContent,
+        fs: S.fs, fsClass: document.documentElement.classList.contains("fs"),
+        fsExitHidden: $("btnFsExit").hidden, fsLab: $("btnFs").textContent,
+        boardW: Math.round($("board").getBoundingClientRect().width),
+        boardH: Math.round($("board").getBoundingClientRect().height)
       };
     },
     core: Core, themes: THEMES, brokers: BROKERS,
     onSquare: onSquare, play: playUci, playLocal: playLocal, playRemote: playRemote,
     enterSetup: enterSetup, rematch: rematch, doResign: doResign, flip: flip, askHint: askHint,
     setSide: setSide, applyPreset: applyPreset, randomHandicap: randomHandicap, setNames: setNames,
+    setFs: setFs, toggleFs: toggleFs,
     inviteUrl: inviteUrl, copyInvite: copyInvite, relayState: function () { return Mq.state; }
   };
 

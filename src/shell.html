@@ -218,6 +218,15 @@
   footer { max-width: 1120px; margin: 0 auto; padding: 0 16px 40px; color: var(--muted); font-size: 12.5px; }
   footer code { font-family: var(--mono); }
 
+  /* ---------------- full screen ---------------- */
+  html.fs, html.fs body { height: 100%; overflow: hidden; }
+  html.fs header.top, html.fs .side, html.fs footer { display: none; }
+  html.fs .wrap { display: block; max-width: none; margin: 0; padding: 0; }
+  html.fs .boardcol { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 8px; overflow: hidden; }
+  html.fs #boardWrap { align-self: center; flex: 0 0 auto; width: auto; max-width: none; }
+  html.fs .statusbar { margin: 0; }
+  html.fs .fsExit { display: inline-block; margin-left: auto; }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
@@ -233,6 +242,7 @@
   <div class="brand">
     <h1>EVEN<span>UP</span></h1>
     <label class="themerow" for="selTheme"><span>Theme</span><select class="sel" id="selTheme" aria-label="Colour theme"></select></label>
+    <button class="btn small" id="btnFs" type="button">Full screen</button>
   </div>
   <p class="tag">Chess with a head start. Take pieces off your own side before the first move, then play at one table or across two houses — one HTML file, no server, no account.</p>
 </header>
@@ -245,6 +255,7 @@
     <div class="statusbar">
       <span id="status" aria-live="polite">Set the handicap</span>
       <span id="statusSub"></span>
+      <button class="btn small fsExit" id="btnFsExit" type="button" hidden>Exit full screen</button>
     </div>
     <div id="promoBar" hidden>
       <span>Promote to</span>
