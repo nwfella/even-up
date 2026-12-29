@@ -1,0 +1,13 @@
+{
+  "name": "even-up",
+  "version": "1.0.0",
+  "description": "Two-player handicap chess in one HTML file: pick which pieces start off the board, then play on one device or across two houses with no server.",
+  "private": true,
+  "scripts": {
+    "build": "node build.js",
+    "verify": "node scripts/verify_app.js",
+    "verify:browser": "node scripts/browser_check.js",
+    "verify:all": "node scripts/verify_app.js && node scripts/browser_check.js"
+  },
+  "license": "MIT"
+}

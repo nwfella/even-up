@@ -1,0 +1,577 @@
+/* EVEN UP — tier-2 gate: a real Chrome, driven over CDP. No dependencies.
+   Run: node scripts/browser_check.js [--url=...]
+   Exit 0 only when every assertion passes and the console stayed clean. */
+"use strict";
+const path = require("path");
+const fs = require("fs");
+const { withPage, sleep } = require("./cdp");
+
+const here = path.join(__dirname, "..");
+const arg = process.argv.find((a) => a.startsWith("--url="));
+const DEFAULT_URL = "file:///" + path.join(here, "index.html").replace(/\\/g, "/");
+const URL = arg ? arg.slice(6) : DEFAULT_URL;
+const SHOTS = path.join(here, "screenshots");
+fs.mkdirSync(SHOTS, { recursive: true });
+console.log((arg ? "GATING LIVE: " : "GATING LOCAL: ") + URL);
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond, detail) {
+  if (cond) pass++; else { fail++; failures.push(name + (detail ? "  [" + detail + "]" : "")); }
+  console.log((cond ? "ok    " : "FAIL  ") + name + (!cond && detail ? "   " + detail : ""));
+}
+function eq(name, a, b) { check(name, a === b, "got " + JSON.stringify(a) + " want " + JSON.stringify(b)); }
+
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const sqOf = (name) => "abcdefgh".indexOf(name[0]) + 16 * (+name[1] - 1);
+const J = (api, body) => api.evaluate("(() => {" + body + "})()");
+
+async function clickSq(api, name) {
+  const sq = sqOf(name);
+  const pt = await J(api, "const el=document.querySelector('#board .sq[data-sq=\"" + sq + "\"]'); if(!el) return null; el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect(); return {x:r.left+r.width/2, y:r.top+r.height/2};");
+  if (!pt) throw new Error("no square " + name);
+  await api.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+  await api.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 });
+  await sleep(120);
+}
+async function clickBtn(api, id) {
+  const r = await J(api, "const el=document.getElementById('" + id + "'); if(!el) return 'missing'; if(el.disabled) return 'disabled'; el.click(); return 'ok';");
+  await sleep(110);
+  return r;
+}
+async function setSelect(api, id, value) {
+  await J(api, "const el=document.getElementById('" + id + "'); el.value='" + value + "'; el.dispatchEvent(new Event('change',{bubbles:true})); return el.value;");
+  await sleep(90);
+}
+async function typeInto(api, id, text) {
+  await J(api, "const el=document.getElementById('" + id + "'); el.focus(); el.value=" + JSON.stringify(text) + "; el.dispatchEvent(new Event('input',{bubbles:true})); return el.value;");
+  await sleep(80);
+}
+
+const READY = "(() => { const h = window.EVENUP; return !!(h && document.querySelectorAll('#board .sq').length === 64 && document.getElementById('presetRow').children.length >= 6); })()";
+async function reloadReady(api, wait = 400) { await api.reload(wait); return api.poll(READY, 20000); }
+const WAIT_CONN = "(() => { const s = window.EVENUP.state(); return s.conn === 'live' || s.conn === 'down'; })()";
+
+/* every glyph on the board must be the piece the core says is there */
+const BOARD_VS_CORE = `
+  const h = window.EVENUP, v = h.view(), glyph = { p:"\\u265F", n:"\\u265E", b:"\\u265D", r:"\\u265C", q:"\\u265B", k:"\\u265A" };
+  const dom = {};
+  document.querySelectorAll('#board .sq').forEach(el => { const p = el.querySelector('.piece:not(.ghost)'); if (p) dom[el.dataset.sq] = p.textContent; });
+  let bad = [], n = 0;
+  Object.keys(v.pieces).forEach(sq => { n++; const ch = v.pieces[sq]; if (dom[sq] !== glyph[ch.toLowerCase()]) bad.push(sq + ":" + ch + "/" + dom[sq]); });
+  return { pieces: n, domPieces: Object.keys(dom).length, bad: bad, status: v.status };
+`;
+
+(async () => {
+  console.log("== tier 2: real browser ==");
+
+  /* ============================================================ */
+  /* one page: setup, pass & play, link fallback, responsive       */
+  /* ============================================================ */
+  await withPage({ url: URL, width: 1280, height: 1000, dpr: 1, mobile: false, waitMs: 1500 }, async (api) => {
+    console.log("     launch attempt: " + api.attempt);
+    eq("gate ran on the first launch attempt (no silent retry)", api.attempt, 1);
+
+    await J(api, "try{localStorage.removeItem('evenup.v1');localStorage.removeItem('evenup.theme');}catch(e){}; return true;");
+    check("app boots and becomes ready after a clean reload", (await reloadReady(api)) === true);
+
+    /* ---------------- boot ---------------- */
+    const boot = await J(api, "const h=window.EVENUP; if(!h) return {hook:false}; return {hook:true, state:h.state(), dom:h.dom(), title:document.title, themes:[...document.getElementById('selTheme').options].map(o=>o.value), chips:document.getElementById('presetRow').children.length, firstSq:+document.querySelector('#board .sq').dataset.sq};");
+    check("page boots with the EVENUP hook", boot.hook === true);
+    eq("title is EVEN UP", /EVEN UP/.test(boot.title), true);
+    check("no console errors or exceptions at boot", api.errors.length === 0, api.errors.join(" | "));
+    eq("board renders 64 squares", boot.dom.squares, 64);
+    eq("board renders 32 pieces", boot.dom.pieces, 32);
+    eq("no ghost pieces at boot", boot.dom.ghosts, 0);
+    eq("boots into the setup phase", boot.state.phase, "setup");
+    eq("setup card is shown, game card hidden", [boot.dom.setupShown, boot.dom.gameShown].join(","), "true,false");
+    eq("invite card is hidden in setup", boot.dom.inviteShown, false);
+    eq("status invites the player to set a handicap", boot.dom.status, "Set the handicap");
+    eq("six handicap chips are offered", boot.chips, 6);
+    eq("fresh boot uses the Midnight theme", boot.dom.theme, "midnight");
+    eq("theme select shows Midnight", boot.dom.themeValue, "midnight");
+    eq("five themes offered", boot.themes.join(","), "midnight,day,amber,slate,contrast");
+    eq("theme-color meta matches Midnight", boot.dom.metaColor, "#0d1015");
+    eq("setup state is the standard position", await J(api, "return window.EVENUP.game().fen;"), START_FEN);
+    eq("first DOM square is a8 when White sits at the bottom", boot.firstSq, 112);
+    eq("material readout starts level", boot.dom.matLine, "White 39 \u00b7 Black 39  \u2192  level");
+
+    const hiddenAudit = await J(api, "const bad=[]; document.querySelectorAll('[hidden]').forEach(el=>{const r=el.getBoundingClientRect(); if(r.width||r.height) bad.push(el.id||el.tagName);}); return {bad, n:document.querySelectorAll('[hidden]').length};");
+    check("there is a hidden-control audit target", hiddenAudit.n >= 6, String(hiddenAudit.n));
+    eq("every [hidden] element has zero size", hiddenAudit.bad.length, 0);
+
+    const layoutChildren = await J(api, "const m=document.querySelector('main'); return {tag:m.tagName, kids:[...m.children].map(c=>c.tagName+'.'+c.className), strays:[...m.children].filter(c=>['B','I','SPAN','FONT'].includes(c.tagName)).length};");
+    eq("main keeps exactly its two sections (no stray inline tags)", layoutChildren.kids.length, 2);
+    eq("no stray inline elements were reparented into main", layoutChildren.strays, 0);
+
+    /* ---------------- setup: handicap by clicking ---------------- */
+    console.log("\n-- setting the handicap --");
+    await clickSq(api, "d1");
+    let d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), state:h.state(), fen:h.game().fen};");
+    eq("clicking d1 leaves an empty square with a ghost", d.dom.ghosts, 1);
+    eq("clicking d1 drops the board to 31 pieces", d.dom.pieces, 31);
+    eq("material readout follows the click", d.dom.matW, "30");
+    eq("the balance line names the deficit", d.dom.matLine, "White 30 \u00b7 Black 39  \u2192  White down 9");
+    eq("the FEN loses the queen", d.fen, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1");
+    eq("the setup status counts the removals", d.dom.sub, "Taken off: 1 piece.");
+    eq("nothing is recorded as a move while setting up", d.state.phase, "setup");
+
+    await clickSq(api, "d1");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), fen:h.game().fen};");
+    eq("clicking the same square puts the piece back", d.dom.ghosts, 0);
+    eq("putting it back restores the start position", d.fen, START_FEN);
+
+    await clickSq(api, "e1");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), fen:h.game().fen};");
+    eq("the king cannot be taken off", d.dom.ghosts, 0);
+    check("a refused king click says why", /Kings stay/.test(d.dom.toast), d.dom.toast);
+
+    await J(api, "document.querySelector('[data-preset=\"qrooks\"]').click(); return true;");
+    await sleep(120);
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), state:h.state(), fen:h.game().fen};");
+    eq("the 'queen or rooks' preset takes three pieces", d.dom.ghosts, 3);
+    eq("the preset sets the handicap FEN", d.fen, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NB1KBN1 w kq - 0 1");
+    eq("the preset material readout is 19 down", d.dom.matLine, "White 20 \u00b7 Black 39  \u2192  White down 19");
+    eq("the preset chip is marked pressed", await J(api, "return document.querySelector('[data-preset=\"qrooks\"]').getAttribute('aria-pressed');"), "true");
+
+    await J(api, "document.querySelector('[data-preset=\"even\"]').click(); return true;");
+    await sleep(120);
+    eq("the even-armies preset clears the handicap", await J(api, "return document.getElementById('board').querySelectorAll('.ghost').length;"), 0);
+
+    await clickBtn(api, "segBlack");
+    eq("switching to Black flips the board so Black sits at the bottom",
+      await J(api, "return +document.querySelector('#board .sq').dataset.sq;"), 7);
+    eq("Black segment is marked pressed", await J(api, "return document.getElementById('segBlack').getAttribute('aria-pressed');"), "true");
+    await clickBtn(api, "segWhite");
+    eq("switching back puts White at the bottom", await J(api, "return +document.querySelector('#board .sq').dataset.sq;"), 112);
+
+    await typeInto(api, "inNameW", "Schlibbs");
+    await typeInto(api, "inNameB", "Nate");
+    d = await J(api, "return window.EVENUP.game();");
+    eq("names typed in setup reach the shared state", d.wn + "/" + d.bn, "Schlibbs/Nate");
+    eq("names show up in the material line", /Schlibbs 39/.test(await J(api, "return window.EVENUP.dom().matLine;")), true);
+
+    /* ---------------- pass & play ---------------- */
+    console.log("\n-- pass and play, one piece down --");
+    await J(api, "document.querySelector('[data-preset=\"queen\"]').click(); return true;");
+    await sleep(120);
+    eq("queen-only handicap selected", await J(api, "return window.EVENUP.dom().ghosts;"), 1);
+    await clickBtn(api, "btnPlayLocal");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), state:h.state(), game:h.game()};");
+    eq("pass & play switches to the play phase", d.state.phase, "play");
+    eq("pass & play shows the game card, hides the setup card", [d.dom.setupShown, d.dom.gameShown].join(","), "false,true");
+    eq("pass & play keeps the invite card hidden", d.dom.inviteShown, false);
+    eq("the handicapped FEN is what play starts from", d.game.fen, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1");
+    eq("status: the first player to move, by name", d.dom.status, "Schlibbs to move");
+    eq("sub-line names the mode and the handicap", d.dom.sub, "One device \u00b7 Schlibbs down a queen");
+    eq("score card shows the handicap line", d.dom.handicapLine, "Schlibbs starts without a queen \u2014 Nate up 9 points");
+    eq("resign is available while the game is live", d.dom.resignDisabled, false);
+
+    await clickSq(api, "e2");
+    let sel = await J(api, "const h=window.EVENUP; const s=h.state(); return {sel:s.sel, targets:s.targets, dots:document.querySelectorAll('#board .sq.target').length, status:h.dom().status};");
+    eq("clicking e2 selects it", sel.sel, sqOf("e2"));
+    eq("e2 offers its two pawn squares", sel.targets.join(","), "36,52");
+    eq("two target dots are painted", sel.dots, 2);
+    eq("selecting does not move or change the status", sel.status, "Schlibbs to move");
+
+    await clickSq(api, "e4");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), game:h.game(), view:h.view()};");
+    eq("clicking e4 plays the move", d.game.mv.join(","), "e2e4");
+    eq("move list shows e4", d.dom.moves[0], "e4");
+    eq("the move list has one numbered row", d.dom.rows, 1);
+    eq("status passes to Black", d.dom.status, "Nate to move");
+    eq("the last move is highlighted on both squares", await J(api, "return document.querySelectorAll('#board .sq.last').length;"), 2);
+    eq("the board shows exactly what the core holds", JSON.stringify(await J(api, BOARD_VS_CORE)).indexOf('"bad":[]') > 0, true);
+
+    await clickSq(api, "e7");
+    await clickSq(api, "e5");
+    eq("Black's reply lands in the list", await J(api, "return window.EVENUP.dom().moves.join('|');"), "e4|e5");
+    eq("White to move again", await J(api, "return window.EVENUP.dom().status;"), "Schlibbs to move");
+
+    /* the handicapped king can step into the hole the queen left */
+    await clickSq(api, "e1");
+    await clickSq(api, "d1");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), view:h.view()};");
+    eq("the king steps up to the vacated d1", d.dom.moves[2], "Kd1");
+    eq("move rows pair up (e4/e5, Kd1/-)", d.dom.rows, 2);
+
+    /* illegal / stray clicks change nothing */
+    const before = await J(api, "return window.EVENUP.game().mv.length;");
+    await clickSq(api, "a1");
+    await clickSq(api, "d8");
+    await clickSq(api, "a7");
+    eq("clicks on empty squares and the opponent's pieces do nothing", await J(api, "return window.EVENUP.game().mv.length;"), before);
+
+    /* flip */
+    await clickBtn(api, "btnFlip");
+    eq("flip turns the board around", await J(api, "return +document.querySelector('#board .sq').dataset.sq;"), 7);
+    eq("flipping does not touch the game", await J(api, "return window.EVENUP.game().mv.length;"), before);
+    await clickBtn(api, "btnFlip");
+    eq("flip flips back", await J(api, "return +document.querySelector('#board .sq').dataset.sq;"), 112);
+
+    /* the move list and the view agree */
+    const agree = await J(api, "const h=window.EVENUP, v=h.view(), m=h.dom().moves; const sans=v.sans; let bad=0; for(let i=0;i<sans.length;i++){ if(m[i]!==sans[i]) bad++; } return {bad, sans:sans.length, cells:m.length, cur:document.querySelectorAll('#moveList .mv.cur').length};");
+    eq("every move cell equals the SAN the core computed", agree.bad, 0);
+    eq("exactly one move cell is marked current", agree.cur, 1);
+    eq("the board still matches the core", JSON.stringify(await J(api, BOARD_VS_CORE)).indexOf('"bad":[]') > 0, true);
+
+    /* ---------------- promotion ---------------- */
+    console.log("\n-- promotion --");
+    await clickBtn(api, "btnNew");
+    eq("new game returns to setup and keeps the handicap", await J(api, "const h=window.EVENUP; return h.state().phase + ':' + h.state().removed.join(',');"), "setup:d1");
+    await clickBtn(api, "btnPlayLocal");
+    /* a pawn walks up the a-file and takes the b7 pawn, the b8 knight parks back on g8 */
+    await J(api, "const h=window.EVENUP; ['a2a4','g8f6','a4a5','f6g8','a5a6','g8f6','a6b7','f6g8'].forEach(u=>h.play(u)); return h.game().mv.length;");
+    eq("eight scripted plies are on the board", await J(api, "return window.EVENUP.game().mv.length;"), 8);
+    await clickSq(api, "b7");
+    await clickSq(api, "a8");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), state:h.state(), mv:h.game().mv.length};");
+    eq("a pawn reaching the eighth rank opens the promotion bar", d.dom.promoHidden, false);
+    eq("no move is committed while the promotion choice is open", d.mv, 8);
+    await J(api, "document.querySelector('#promoBar [data-promo=\"5\"]').click(); return true;");
+    await sleep(140);
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), game:h.game(), view:h.view()};");
+    eq("choosing a queen commits the promotion", d.game.mv[8], "b7a8q");
+    eq("the promotion is written in SAN", d.view.sans[8], "bxa8=Q");
+    eq("the promotion bar closes again", d.dom.promoHidden, true);
+
+    /* ---------------- resign, rematch ---------------- */
+    console.log("\n-- resign and rematch --");
+    await clickBtn(api, "btnResign");
+    eq("resign asks first", await J(api, "return document.getElementById('resignConfirm').hidden;"), false);
+    await clickBtn(api, "btnResignNo");
+    eq("'keep playing' dismisses the question", await J(api, "return document.getElementById('resignConfirm').hidden;"), true);
+    eq("and the game is still on", await J(api, "return window.EVENUP.view().status.kind;"), "play");
+    await clickBtn(api, "btnResign");
+    await clickBtn(api, "btnResignYes");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), view:h.view(), game:h.game()};");
+    eq("resigning ends the game", d.view.status.kind, "resign");
+    eq("the side to move is the one that resigned", d.game.res + ":" + d.view.status.winner, "b:w");
+    eq("status names the resignation", d.dom.status, "Nate resigned");
+    eq("status names the winner", d.dom.sub, "Schlibbs wins");
+    eq("resign is disabled once the game is over", d.dom.resignDisabled, true);
+    eq("hint is disabled once the game is over", d.dom.hintDisabled, true);
+    eq("clicks are ignored after the game ends", await J(api, "window.EVENUP.onSquare(52); return window.EVENUP.game().mv.length;"), 9);
+    eq("no turn dot is shown when the game is over", await J(api, "return document.querySelectorAll('#cardGame .score.turn').length;"), 0);
+
+    await J(api, "window.EVENUP.rematch(); return true;");
+    await sleep(140);
+    d = await J(api, "const h=window.EVENUP; return {game:h.game(), view:h.view(), dom:h.dom()};");
+    eq("rematch starts generation 2", d.game.gen, 2);
+    eq("rematch clears the moves", d.game.mv.length, 0);
+    eq("rematch clears the resignation", d.game.res, "");
+    eq("rematch swaps the host side", d.game.host, "b");
+    eq("rematch is playable again, White to move", d.view.status.kind + ":" + d.view.status.turn, "play:w");
+    eq("the handicap survives the rematch", d.view.handicap.w.join(","), "q");
+    eq("the board is repopulated after the rematch", d.dom.pieces, 31);
+
+    /* ---------------- checkmate end-state ---------------- */
+    console.log("\n-- checkmate --");
+    await clickBtn(api, "btnNew");
+    await J(api, "document.querySelector('[data-preset=\"even\"]').click(); return true;");
+    await sleep(100);
+    await clickBtn(api, "btnPlayLocal");
+    await J(api, "const h=window.EVENUP; ['f2f3','e7e5','g2g4','d8h4'].forEach(u=>h.play(u)); return true;");
+    d = await J(api, "const h=window.EVENUP; return {dom:h.dom(), view:h.view()};");
+    eq("fool's mate is reported as checkmate", JSON.stringify(d.view.status), JSON.stringify({ kind: "checkmate", winner: "b" }));
+    eq("status names the winner", d.dom.status, "Checkmate \u2014 Nate wins");
+    eq("the mating move carries the hash", d.view.sans[3], "Qh4#");
+    eq("the mated king square is marked", await J(api, "return document.querySelectorAll('#board .sq.chk').length;"), 1);
+    eq("clicks after mate do nothing", await J(api, "window.EVENUP.onSquare(52); return window.EVENUP.game().mv.length;"), 4);
+
+    /* ---------------- theme switching mid-game ---------------- */
+    await setSelect(api, "selTheme", "day");
+    eq("theme switch applies immediately", await J(api, "return document.documentElement.getAttribute('data-theme');"), "day");
+    eq("theme-color meta follows the switch", await J(api, "return document.querySelector('meta[name=\"theme-color\"]').content;"), "#f3efe4");
+    eq("switching the theme leaves the game alone", await J(api, "return window.EVENUP.game().mv.length;"), 4);
+    await setSelect(api, "selTheme", "midnight");
+    eq("theme choice is persisted", await J(api, "return localStorage.getItem('evenup.theme');"), "midnight");
+
+    /* ---------------- persistence across reload ---------------- */
+    console.log("\n-- reload --");
+    check("reload keeps the app ready", (await reloadReady(api)) === true);
+    d = await J(api, "const h=window.EVENUP; return {state:h.state(), game:h.game(), dom:h.dom()};");
+    eq("a reload restores the finished game", [d.state.phase, d.game.mv.length, d.game.wn].join(","), "play,4,Schlibbs");
+    eq("a reload restores it as checkmate", d.dom.status, "Checkmate \u2014 Nate wins");
+    check("no console errors after the reload", api.errors.length === 0, api.errors.join(" | "));
+
+    /* ---------------- link fallback: position from the URL, no relay peer ---------------- */
+    console.log("\n-- link carries the position --");
+    const linkUrl = await J(api, `
+      const h = window.EVENUP, C = h.core;
+      h.enterSetup(true);
+      document.querySelector('[data-preset="even"]').click();
+      h.setNames("Schlibbs","Nate");
+      h.playLocal();
+      h.play("e2e4");
+      const s = h.game();
+      const enc = C.encodeState(s);
+      return location.href.split("#")[0] + "#r=FAKE99&s=" + enc;
+    `);
+    await api.send("Page.navigate", { url: "about:blank" });
+    await sleep(250);
+    await api.send("Page.navigate", { url: linkUrl });
+    await sleep(900);
+    await api.poll(READY, 20000);
+    d = await J(api, "const h=window.EVENUP; return {state:h.state(), game:h.game(), dom:h.dom(), view:h.view()};");
+    eq("the link opens straight into the game", d.state.phase, "play");
+    eq("the room code comes from the link", d.state.room, "FAKE99");
+    eq("the link carries the move", d.game.mv.join(","), "e2e4");
+    eq("the joiner is the other side", d.state.me, "b");
+    eq("the joiner is told it is their move", d.dom.status, "Your move");
+    eq("the joiner sees the same position", d.view.fen, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
+    eq("the joiner's board matches the core", JSON.stringify(await J(api, BOARD_VS_CORE)).indexOf('"bad":[]') > 0, true);
+    eq("the invite card is shown in a remote game", d.dom.inviteShown, true);
+    eq("the invite link is the current address", await J(api, "return document.getElementById('inviteLink').value === location.href;"), true);
+
+    /* the joiner can play — the link alone is enough, no peer, no relay needed */
+    await clickSq(api, "e7");
+    await clickSq(api, "e5");
+    d = await J(api, "const h=window.EVENUP; return {game:h.game(), dom:h.dom()};");
+    eq("the joiner can answer without any relay peer", d.game.mv.join(","), "e2e4,e7e5");
+    eq("the address bar follows the new move", /s=[A-Za-z0-9_-]+/.test(await J(api, "return location.hash;")), true);
+    eq("the joiner sees the updated move list", d.dom.moves.join("|"), "e4|e5");
+    eq("it is the host's turn again", d.dom.status, "Schlibbs to move");
+
+    /* the joiner may not move out of turn */
+    const mvBefore = await J(api, "return window.EVENUP.game().mv.length;");
+    await clickSq(api, "e2");
+    await clickSq(api, "e4");
+    eq("out-of-turn clicks are refused in a remote game", await J(api, "return window.EVENUP.game().mv.length;"), mvBefore);
+    eq("and the refusal is explained", /move/.test(await J(api, "return window.EVENUP.dom().toast;")), true);
+
+    /* copy button reports its outcome */
+    await clickBtn(api, "btnCopy");
+    await sleep(200);
+    check("copy link reports an outcome either way", (await J(api, "return window.EVENUP.dom().toast;")).length > 0, await J(api, "return window.EVENUP.dom().toast;"));
+
+    /* ============================================================ */
+    /* responsive: 1500 / 1024 / 768 / 390 / 320                     */
+    /* ============================================================ */
+    console.log("\n-- responsive --");
+    await J(api, "try{localStorage.removeItem('evenup.v1');}catch(e){} return true;");
+    await api.send("Page.navigate", { url: "about:blank" });
+    await sleep(250);
+    await api.send("Page.navigate", { url: URL });
+    await sleep(700);
+    await api.poll(READY, 20000);
+    await J(api, "document.querySelector('[data-preset=\"qrb\"]').click(); return true;");
+    await sleep(120);
+    await clickBtn(api, "btnPlayLocal");
+    await J(api, "const h=window.EVENUP; ['e2e4','e7e5','g1f3','b8c6'].forEach(u=>h.play(u)); return true;");
+
+    const sizes = [[1500, 950, false], [1024, 800, false], [768, 1024, false], [390, 844, false], [320, 568, false]];
+    for (const [w, hgt, mob] of sizes) {
+      await api.send("Emulation.setDeviceMetricsOverride", { width: w, height: hgt, deviceScaleFactor: 1, mobile: mob });
+      await J(api, "window.dispatchEvent(new Event('resize')); return 1;");
+      await sleep(280);
+      const F = JSON.parse(await J(api, `
+        const iw = window.innerWidth; const bad = [];
+        document.querySelectorAll('body *').forEach(el => {
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          if (r.right > iw + 1 || r.left < -1) {
+            if (el.closest('#moveScroll')) return;
+            if (el.closest('details')) return;
+            bad.push(el.tagName + '.' + String(el.className || '').slice(0, 22) + '@' + Math.round(r.right));
+          }
+        });
+        return JSON.stringify({ iw: iw, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, bad: bad.slice(0, 6) });
+      `));
+      eq(w + "px: emulated width really applied", F.iw, w);
+      check(w + "px: no horizontal overflow", F.sw <= F.cw + 1, "scrollWidth " + F.sw + " clientWidth " + F.cw);
+      eq(w + "px: no element runs off the viewport", F.bad.join(" "), "");
+      const geo = await J(api, `
+        const cells = [...document.querySelectorAll('#board .sq')].map(el => { const r = el.getBoundingClientRect(); return { t: Math.round(r.top), l: Math.round(r.left), w: r.width, h: r.height }; });
+        const rows = new Set(cells.map(c => c.t)).size, cols = new Set(cells.map(c => c.l)).size;
+        const maxd = Math.max(...cells.map(c => Math.abs(c.w - c.h)));
+        const bw = document.getElementById('board').getBoundingClientRect();
+        return { rows, cols, maxd: +maxd.toFixed(2), cell: +cells[0].w.toFixed(1), bw: +bw.width.toFixed(1), bh: +bw.height.toFixed(1), fitsW: bw.right <= innerWidth + 1, fitsH: bw.height <= innerHeight };
+      `);
+      eq(w + "px: the board is an 8 x 8 lattice", geo.rows + "x" + geo.cols, "8x8");
+      check(w + "px: cells are square", geo.maxd <= 2, "max |w-h| " + geo.maxd + " on a " + geo.cell + "px cell");
+      check(w + "px: the board fits the viewport width", geo.fitsW && geo.bw <= w, "board " + geo.bw + " in " + w);
+      check(w + "px: the board fits the viewport height", geo.fitsH, "board " + geo.bh);
+      check(w + "px: the board is a usable size", geo.bw >= 240, String(geo.bw));
+      if (w === 390 || w === 320) {
+        await api.screenshot(path.join(SHOTS, "phone-" + w + ".png"), { fullPage: true });
+      }
+    }
+    await api.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await J(api, "window.dispatchEvent(new Event('resize')); 1");
+    await sleep(250);
+
+    /* ============================================================ */
+    /* themes: measured contrast                                     */
+    /* ============================================================ */
+    console.log("\n-- colour themes --");
+    const THEME_META = [
+      ["midnight", "Midnight", "#0d1015", "dark"],
+      ["day", "Daylight", "#f3efe4", "light"],
+      ["amber", "Amber (low blue)", "#120d06", "dark"],
+      ["slate", "Slate blue", "#0b1220", "dark"],
+      ["contrast", "High contrast", "#000000", "dark"]
+    ];
+    function parseColor(css) {
+      if (!css) return null;
+      const m = String(css).match(/rgba?\(([^)]+)\)/);
+      if (m) { const p = m[1].split(",").map((x) => parseFloat(x)); return [p[0], p[1], p[2]]; }
+      const h = String(css).trim().replace("#", "");
+      if (/^[0-9a-fA-F]{6}$/.test(h)) return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+      return null;
+    }
+    function relLum(css) {
+      const c = parseColor(css);
+      if (!c) return null;
+      const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+    }
+    function contrastOf(a, b) {
+      const la = relLum(a), lb = relLum(b);
+      if (la === null || lb === null) return 0;
+      const hi = Math.max(la, lb), lo = Math.min(la, lb);
+      return (hi + 0.05) / (lo + 0.05);
+    }
+    const palette = {};
+    for (const [id, label, meta, scheme] of THEME_META) {
+      await setSelect(api, "selTheme", id);
+      await sleep(140);
+      const pal = await J(api, `const rs=getComputedStyle(document.documentElement); const cs=getComputedStyle(document.body); const card=document.getElementById('cardGame'); const muted=document.getElementById('statusSub'); const accent=document.getElementById('moveList').querySelector('.mv.cur')||document.getElementById('handicapLine'); const btn=document.getElementById('btnPlayLocal'); const lt=document.querySelector('#board .sq.lt'); const dk=document.querySelector('#board .sq.dk'); const wp=document.querySelector('#board .piece.w'); const bp=document.querySelector('#board .piece.b'); const g=(n)=>rs.getPropertyValue(n).trim(); return {attr:document.documentElement.getAttribute('data-theme'), scheme:rs.colorScheme, bg:cs.backgroundColor, ink:cs.color, card:getComputedStyle(card).backgroundColor, muted:getComputedStyle(muted).color, accent2:getComputedStyle(accent).color, btnBg:getComputedStyle(btn).backgroundColor, btnFg:getComputedStyle(btn).color, lt:getComputedStyle(lt).backgroundColor, dk:getComputedStyle(dk).backgroundColor, pw:getComputedStyle(wp).color, pws:getComputedStyle(wp).webkitTextStrokeColor, pb:getComputedStyle(bp).color, meta:document.querySelector('meta[name="theme-color"]').content, sel:document.getElementById('selTheme').value, good:g('--good'), bad:g('--bad'), warm:{bg:g('--bg'),card:g('--card'),ink:g('--ink'),muted:g('--muted'),accent:g('--accent'),accent2:g('--accent2'),lt:g('--lt'),dk:g('--dk'),pw:g('--piece-w')}};`);
+      eq(label + ": data-theme applied", pal.attr, id);
+      eq(label + ": select shows the theme", pal.sel, id);
+      eq(label + ": color-scheme", pal.scheme, scheme);
+      eq(label + ": theme-color meta follows", pal.meta, meta);
+      check(label + ": body text on page >= 7:1", contrastOf(pal.ink, pal.bg) >= 7, contrastOf(pal.ink, pal.bg).toFixed(2));
+      check(label + ": muted text on card >= 4.5:1", contrastOf(pal.muted, pal.card) >= 4.5, contrastOf(pal.muted, pal.card).toFixed(2));
+      check(label + ": accent on card >= 4.5:1", contrastOf(pal.accent2, pal.card) >= 4.5, contrastOf(pal.accent2, pal.card).toFixed(2));
+      check(label + ": primary button label on accent >= 4.5:1", contrastOf(pal.btnFg, pal.btnBg) >= 4.5, contrastOf(pal.btnFg, pal.btnBg).toFixed(2));
+      check(label + ": light and dark squares distinct >= 1.9:1", contrastOf(pal.lt, pal.dk) >= 1.9, contrastOf(pal.lt, pal.dk).toFixed(2));
+      check(label + ": white and black pieces distinct >= 7:1", contrastOf(pal.pw, pal.pb) >= 7, contrastOf(pal.pw, pal.pb).toFixed(2));
+      check(label + ": white piece outline on fill >= 4.5:1", contrastOf(pal.pws, pal.pw) >= 4.5, contrastOf(pal.pws, pal.pw).toFixed(2));
+      if (id === "amber") {
+        const warmOk = ["bg", "card", "ink", "muted", "accent", "accent2", "lt", "dk", "pw"].every((k) => {
+          const c = parseColor(pal.warm[k]);
+          return c && c[2] < c[0];
+        });
+        check("Amber (low blue): every surface and ink keeps blue below red", warmOk, JSON.stringify(pal.warm));
+      }
+      palette[id] = pal.bg;
+      if (id === "day" || id === "amber") {
+        await api.screenshot(path.join(SHOTS, "theme-" + id + ".png"), { fullPage: false });
+      }
+    }
+    eq("all five themes paint a different page background", new Set(Object.values(palette)).size, 5);
+    check("Daylight is the light theme (page luminance > 0.5)", relLum(palette.day) > 0.5, String(relLum(palette.day)));
+    await setSelect(api, "selTheme", "midnight");
+    await sleep(150);
+
+    /* ---------------- screenshots for review ---------------- */
+    await J(api, "try{localStorage.removeItem('evenup.v1');}catch(e){} return true;");
+    await api.send("Page.navigate", { url: "about:blank" });
+    await sleep(250);
+    await api.send("Page.navigate", { url: URL });
+    await sleep(700);
+    await api.poll(READY, 20000);
+    await api.screenshot(path.join(SHOTS, "desktop-setup.png"), { fullPage: true });
+    await J(api, "document.querySelector('[data-preset=\"qrb\"]').click(); return true;");
+    await sleep(120);
+    await J(api, "window.EVENUP.setNames('Schlibbs','Nate'); return true;");
+    await clickBtn(api, "btnPlayLocal");
+    await J(api, "const h=window.EVENUP; ['e2e4','e7e5','g1f3','b8c6','f1c4','g8f6','f3g5'].forEach(u=>h.play(u)); return true;");
+    await sleep(160);
+    await api.screenshot(path.join(SHOTS, "desktop-game.png"), { fullPage: true });
+    check("no console errors across the whole single-page session", api.errors.length === 0, api.errors.slice(0, 4).join(" | "));
+  });
+
+  /* ============================================================ */
+  /* two browsers: the live relay                                  */
+  /* ============================================================ */
+  console.log("\n== tier 2: two browsers, one live room ==");
+  await withPage({ url: URL, width: 1280, height: 1000, dpr: 1, mobile: false, waitMs: 1600 }, async (host) => {
+    await J(host, "try{localStorage.removeItem('evenup.v1');sessionStorage.clear();}catch(e){} return true;");
+    check("host page ready", (await reloadReady(host)) === true);
+    await J(host, "document.querySelector('[data-preset=\"qrooks\"]').click(); return true;");
+    await sleep(120);
+    await J(host, "window.EVENUP.setNames('Schlibbs','Nate'); return true;");
+    await sleep(100);
+    await clickBtn(host, "btnPlayRemote");
+    const live = await host.poll(WAIT_CONN, 20000);
+    eq("host reaches a live relay", live, true);
+    eq("host relay state is live", await J(host, "return window.EVENUP.relayState();"), "live");
+    const st = await J(host, "const h=window.EVENUP; return {state:h.state(), dom:h.dom()};");
+    check("host has a six-character room code", /^[A-Z0-9]{6}$/.test(st.state.room), st.state.room);
+    eq("host is White by default", st.state.me, "w");
+    eq("host sees 'Your move'", st.dom.status, "Your move");
+    eq("host invite card is shown", st.dom.inviteShown, true);
+    eq("host connection line says live", st.dom.connState, "live");
+    eq("invite link equals the address bar", await J(host, "return document.getElementById('inviteLink').value === location.href;"), true);
+
+    /* the host moves FIRST, before the guest opens the link: the broker keeps the
+       retained state so the guest can still catch up when they arrive */
+    await clickSq(host, "e2");
+    await clickSq(host, "e4");
+    eq("host move is committed", await J(host, "return window.EVENUP.game().mv.join(',');"), "e2e4");
+    eq("host status passes the turn", await J(host, "return window.EVENUP.dom().status;"), "Nate to move");
+    await sleep(800);
+    const link = await J(host, "return window.EVENUP.inviteUrl();");
+    await host.screenshot(path.join(SHOTS, "desktop-remote.png"), { fullPage: false });
+
+    await withPage({ url: link, width: 1280, height: 1000, dpr: 1, mobile: false, waitMs: 1600 }, async (guest) => {
+      eq("guest page launched on the link", guest.attempt, 1);
+      check("guest becomes ready", (await guest.poll(READY, 20000)) === true);
+      const live2 = await guest.poll(WAIT_CONN, 20000);
+      eq("guest reaches a live relay", live2, true);
+      let g = await J(guest, "const h=window.EVENUP; return {state:h.state(), game:h.game(), dom:h.dom(), view:h.view()};");
+      eq("guest joins the same room", g.state.room, st.state.room);
+      eq("guest is the other side", g.state.me, "b");
+      eq("guest receives the host's handicap", g.game.fen, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NB1KBN1 w kq - 0 1");
+      eq("guest catches up on the host's move (retained on the broker)", g.game.mv.join(","), "e2e4");
+      eq("guest sees the names from the host", g.game.wn + "/" + g.game.bn, "Schlibbs/Nate");
+      eq("guest is told it is their move", g.dom.status, "Your move");
+      eq("guest board is oriented for Black (a1 is last, not first)",
+        await J(guest, "return +document.querySelector('#board .sq').dataset.sq;"), 7);
+      eq("guest's board matches the core", JSON.stringify(await J(guest, BOARD_VS_CORE)).indexOf('"bad":[]') > 0, true);
+      eq("guest sub-line says who they are", g.dom.sub, "Across two houses \u00b7 you are Nate \u00b7 Schlibbs down a queen and both rooks");
+
+      /* the guest answers, live, while the host page is open */
+      await clickSq(guest, "e7");
+      await clickSq(guest, "e5");
+      g = await J(guest, "const h=window.EVENUP; return {game:h.game(), dom:h.dom()};");
+      eq("guest's reply is committed", g.game.mv.join(","), "e2e4,e7e5");
+      eq("guest's status passes the turn back", g.dom.status, "Schlibbs to move");
+      eq("guest's address bar carries the new position", /#r=[A-Z0-9]{6}&s=[A-Za-z0-9_-]+/.test(await J(guest, "return location.hash;")), true);
+      await sleep(900);
+      check("no console errors on the guest", guest.errors.length === 0, guest.errors.slice(0, 3).join(" | "));
+    });
+
+    /* back on the host page: the guest's move arrived while the host was watching */
+    const arrived = await host.poll("(() => { return window.EVENUP.game().mv.length === 2; })()", 12000);
+    eq("the guest's move arrives on the host page live", arrived, true);
+    const h2 = await J(host, "const h=window.EVENUP; return {game:h.game(), dom:h.dom(), view:h.view()};");
+    eq("host and guest agree on the move list", h2.game.mv.join(","), "e2e4,e7e5");
+    eq("host sees its own turn again", h2.dom.status, "Your move");
+    eq("host move list shows both moves", h2.dom.moves.join("|"), "e4|e5");
+    eq("host's address bar followed the guest's move", /s=[A-Za-z0-9_-]+/.test(await J(host, "return location.hash;")), true);
+    eq("host's invite link is now the newest position", await J(host, "return document.getElementById('inviteLink').value === location.href;"), true);
+
+    /* the newest link wins: re-open the ORIGINAL (stale) link and it must catch up */
+    await withPage({ url: link, width: 1280, height: 1000, dpr: 1, mobile: false, waitMs: 1600 }, async (stale) => {
+      await stale.poll(READY, 20000);
+      eq("a stale link still opens the game", await J(stale, "return window.EVENUP.state().phase;"), "play");
+      eq("a stale link starts from the older move count", await J(stale, "return window.EVENUP.game().mv.length;"), 1);
+      const caught = await stale.poll("(() => { return window.EVENUP.game().mv.length === 2 && window.EVENUP.relayState() === 'live'; })()", 20000);
+      eq("a stale link catches up from the live room", caught, true);
+      eq("and ends on the newest position", await J(stale, "return window.EVENUP.game().mv.join(',');"), "e2e4,e7e5");
+    });
+
+    check("no console errors on the host", host.errors.length === 0, host.errors.slice(0, 3).join(" | "));
+  });
+
+  console.log("\n=========================================");
+  console.log("pass " + pass + "   fail " + fail);
+  if (fail) { console.log("\nFAILURES:"); failures.forEach((f) => console.log("  - " + f)); }
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error("\nHARNESS ERROR: " + (e && e.stack || e));
+  process.exit(1);
+});

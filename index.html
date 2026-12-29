@@ -1,0 +1,2614 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EVEN UP — chess with a head start</title>
+<meta name="description" content="Two-player chess where one side starts a piece (or four) down. Pick the handicap on the board, then play in the same room or across two houses — one HTML file, no server, no account.">
+<meta name="theme-color" content="#0d1015">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230d1015'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23e0a33e'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d1015; --bg2: #11151c; --card: #161b23; --line: #242c38;
+    --ink: #e9edf3; --muted: #8b97a8; --accent: #e0a33e; --accent2: #f0c36a; --on-accent: #1a1408;
+    --good: #4cc38a; --bad: #ee6a60;
+    --lt: #e6dfcb; --dk: #7a8d7c;
+    --piece-w: #fbf8f0; --piece-w-stroke: #2b2f36;
+    --piece-b: #1a1d22; --piece-b-stroke: rgba(255,255,255,.22);
+    --coord-lt: #46503f; --coord-dk: #2f3a2f;
+    --hl-last: rgba(224,163,62,.30); --hl-last-soft: rgba(224,163,62,.22);
+    --dot: rgba(15,18,22,.34); --ring: rgba(15,18,22,.38);
+    --chk-strong: rgba(229,83,75,.85); --chk-mid: rgba(229,83,75,.55);
+    --row-alt: rgba(255,255,255,.02); --row-line: rgba(255,255,255,.05);
+    --board-shadow: rgba(0,0,0,.35);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  /* Daylight — paper light theme */
+  html[data-theme="day"] {
+    color-scheme: light;
+    --bg: #f3efe4; --bg2: #fbf8f0; --card: #fffdf8; --line: #d9d1bf;
+    --ink: #1d2430; --muted: #5a6373; --accent: #8f5a10; --accent2: #7d4c08; --on-accent: #fff8ec;
+    --good: #1e7a4f; --bad: #b3261e;
+    --lt: #f0e3c6; --dk: #b08b62;
+    --piece-w: #ffffff; --piece-w-stroke: #23262b;
+    --piece-b: #1c1f24; --piece-b-stroke: rgba(255,255,255,.35);
+    --coord-lt: #8a764d; --coord-dk: #5d4726;
+    --hl-last: rgba(185,120,30,.38); --hl-last-soft: rgba(185,120,30,.28);
+    --dot: rgba(30,24,12,.38); --ring: rgba(30,24,12,.45);
+    --chk-strong: rgba(200,45,35,.80); --chk-mid: rgba(200,45,35,.45);
+    --row-alt: rgba(30,24,10,.035); --row-line: rgba(30,24,10,.08);
+    --board-shadow: rgba(70,50,20,.22);
+  }
+
+  /* Amber — blue-light-sensitive: strictly warm hues, blue channel suppressed everywhere */
+  html[data-theme="amber"] {
+    color-scheme: dark;
+    --bg: #120d06; --bg2: #1a130a; --card: #1f1709; --line: #3a2c14;
+    --ink: #f2e2c4; --muted: #b89e76; --accent: #f0a93a; --accent2: #ffc46b; --on-accent: #22160a;
+    --good: #b9c46a; --bad: #e2704a;
+    --lt: #e9d3a4; --dk: #8c6a3f;
+    --piece-w: #fff3dc; --piece-w-stroke: #3a2a14;
+    --piece-b: #241a0e; --piece-b-stroke: rgba(255,235,200,.28);
+    --coord-lt: #6e5631; --coord-dk: #4a371b;
+    --hl-last: rgba(240,169,58,.34); --hl-last-soft: rgba(240,169,58,.24);
+    --dot: rgba(30,20,8,.40); --ring: rgba(30,20,8,.46);
+    --chk-strong: rgba(226,112,74,.85); --chk-mid: rgba(226,112,74,.5);
+    --row-alt: rgba(255,220,170,.03); --row-line: rgba(255,220,170,.08);
+    --board-shadow: rgba(0,0,0,.45);
+  }
+
+  /* Slate — cool blue dark theme */
+  html[data-theme="slate"] {
+    color-scheme: dark;
+    --bg: #0b1220; --bg2: #0f1829; --card: #131e33; --line: #24344f;
+    --ink: #e6eefb; --muted: #8fa3c2; --accent: #5aa9f0; --accent2: #8fc7ff; --on-accent: #06121f;
+    --good: #4fd1a5; --bad: #ff6b6b;
+    --lt: #dfe8f2; --dk: #5b7ea6;
+    --piece-w: #f7fbff; --piece-w-stroke: #16233a;
+    --piece-b: #101a2b; --piece-b-stroke: rgba(200,225,255,.28);
+    --coord-lt: #4f6585; --coord-dk: #2f4664;
+    --hl-last: rgba(90,169,240,.32); --hl-last-soft: rgba(90,169,240,.22);
+    --dot: rgba(8,14,26,.42); --ring: rgba(8,14,26,.50);
+    --chk-strong: rgba(255,107,107,.85); --chk-mid: rgba(255,107,107,.5);
+    --row-alt: rgba(160,200,255,.035); --row-line: rgba(160,200,255,.08);
+    --board-shadow: rgba(0,0,0,.40);
+  }
+
+  /* High contrast — pure black / white / yellow for low vision */
+  html[data-theme="contrast"] {
+    color-scheme: dark;
+    --bg: #000000; --bg2: #000000; --card: #0a0a0a; --line: #6b6b6b;
+    --ink: #ffffff; --muted: #d6d6d6; --accent: #ffe600; --accent2: #ffe600; --on-accent: #000000;
+    --good: #00ff85; --bad: #ff5252;
+    --lt: #f4f4f4; --dk: #9aa0a6;
+    --piece-w: #ffffff; --piece-w-stroke: #000000;
+    --piece-b: #000000; --piece-b-stroke: #ffffff;
+    --coord-lt: #1a1a1a; --coord-dk: #101010;
+    --hl-last: rgba(255,230,0,.55); --hl-last-soft: rgba(255,230,0,.45);
+    --dot: rgba(0,0,0,.65); --ring: rgba(0,0,0,.85);
+    --chk-strong: rgba(255,60,60,.9); --chk-mid: rgba(255,60,60,.6);
+    --row-alt: rgba(255,255,255,.07); --row-line: #555555;
+    --board-shadow: rgba(0,0,0,0);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+  [hidden] { display: none !important; }
+  button, select, textarea, input { font: inherit; color: inherit; }
+  a { color: var(--accent2); }
+
+  header.top { max-width: 1120px; margin: 0 auto; padding: 26px 16px 6px; }
+  .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .themerow { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; }
+  .themerow span { display: none; }
+  @media (min-width: 640px) { .themerow span { display: inline; } }
+  .themerow select { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
+  h1 { margin: 0; font-size: clamp(30px, 5vw, 44px); letter-spacing: .14em; font-weight: 800; color: var(--ink); }
+  h1 span { color: var(--accent); }
+  .tag { color: var(--muted); font-size: 14px; max-width: 720px; margin: 8px 0 0; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 14px 16px 56px; display: grid; grid-template-columns: minmax(280px, 520px) minmax(0, 1fr); gap: 22px; align-items: start; }
+  @media (max-width: 980px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------------- board ---------------- */
+  .boardcol { min-width: 0; }
+  #boardWrap { width: min(100%, 520px, max(240px, calc(100dvh - 250px))); }
+  #board { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); width: 100%; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); container-type: inline-size; box-shadow: 0 18px 40px var(--board-shadow); touch-action: manipulation; }
+  #board.waiting { opacity: .35; }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; margin: 0; cursor: pointer; min-width: 0; min-height: 0; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  .sq.lt { background: var(--lt); }
+  .sq.dk { background: var(--dk); }
+  .sq:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; z-index: 2; }
+  .sq .piece { font-size: 38px; font-size: 9.4cqw; line-height: 1; pointer-events: none; user-select: none; }
+  .piece.w { color: var(--piece-w); -webkit-text-stroke: 1.4px var(--piece-w-stroke); text-shadow: 0 2px 2px rgba(0,0,0,.35); }
+  .piece.b { color: var(--piece-b); -webkit-text-stroke: 1px var(--piece-b-stroke); text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+  .piece.ghost { opacity: .17; -webkit-text-stroke: 0; text-shadow: none; }
+  .sq.last { box-shadow: inset 0 0 0 100px var(--hl-last); }
+  .sq.sel { box-shadow: inset 0 0 0 4px var(--accent); }
+  .sq.sel.last { box-shadow: inset 0 0 0 4px var(--accent), inset 0 0 0 100px var(--hl-last-soft); }
+  .sq.hint { box-shadow: inset 0 0 0 3px var(--good); }
+  .sq.target::after { content: ""; position: absolute; width: 26%; height: 26%; border-radius: 50%; background: var(--dot); }
+  .sq.cap::after { content: ""; position: absolute; inset: 6%; border-radius: 50%; border: .45cqw solid var(--ring); }
+  .sq.chk { background-image: radial-gradient(circle at 50% 42%, var(--chk-strong) 0%, var(--chk-mid) 42%, transparent 72%); }
+  .cf, .cr { position: absolute; font-size: 10px; font-size: 2.7cqw; font-weight: 700; line-height: 1; pointer-events: none; user-select: none; opacity: .82; }
+  .cf { right: 4px; bottom: 3px; }
+  .cr { left: 3px; top: 3px; }
+  .lt .cf, .lt .cr { color: var(--coord-lt); }
+  .dk .cf, .dk .cr { color: var(--coord-dk); }
+  #board.lock .sq { cursor: default; }
+
+  .statusbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 12px 2px 4px; min-height: 44px; }
+  #status { font-weight: 700; font-size: 18px; }
+  #statusSub { color: var(--muted); font-size: 13px; }
+  #promoBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+  #promoBar button { width: 40px; height: 40px; font-size: 24px; line-height: 1; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; color: var(--ink); }
+  #promoBar button:hover { border-color: var(--accent); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+  .btn { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 9px 13px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink); min-height: 40px; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: .42; cursor: default; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .btn.primary:hover { background: var(--accent2); }
+  .btn.danger { color: var(--bad); }
+  .btn.small { padding: 6px 10px; font-size: 13px; min-height: 34px; }
+  select.sel { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-height: 40px; cursor: pointer; max-width: 100%; }
+  #resignConfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--bad); border-radius: 10px; font-size: 13px; }
+
+  /* ---------------- side cards ---------------- */
+  .side { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .card h2, .card summary { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 0 0 10px; }
+  .card summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; margin: 0; }
+  .card summary::-webkit-details-marker { display: none; }
+  .card summary::after { content: "+"; color: var(--accent); font-size: 16px; line-height: 1; }
+  details[open] > summary { margin-bottom: 10px; }
+  details[open] > summary::after { content: "−"; }
+
+  .field { margin-bottom: 12px; }
+  .lab { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .segbtn { background: var(--bg2); border: 0; padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--muted); min-height: 40px; }
+  .segbtn + .segbtn { border-left: 1px solid var(--line); }
+  .segbtn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .namerow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .inp { width: 100%; min-width: 0; background: var(--bg2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 14px; min-height: 40px; }
+  .inp.mono { font-family: var(--mono); font-size: 12.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .chip { background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 34px; }
+  .chip:hover { border-color: var(--accent); }
+  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent2); }
+  .removed { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); min-height: 22px; margin-bottom: 4px; }
+  .removed b { color: var(--ink); font-weight: 600; }
+  .removed .g { font-size: 17px; line-height: 1; }
+  .matline { font-family: var(--mono); font-size: 13px; color: var(--muted); margin-bottom: 10px; min-height: 20px; }
+  .note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+  .note code { font-family: var(--mono); color: var(--accent2); }
+
+  .score { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 5px 0; font-size: 14px; }
+  .score + .score { border-top: 1px solid var(--row-line); }
+  .score .dot { width: 9px; height: 9px; border-radius: 50%; background: transparent; border: 1px solid var(--line); }
+  .score.turn .dot { background: var(--accent); border-color: var(--accent); }
+  .score .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .score .nm em { font-style: normal; color: var(--muted); font-weight: 600; font-size: 12px; }
+  .score .pts { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  #handicapLine { margin-top: 8px; font-size: 13px; color: var(--muted); min-height: 20px; }
+  #handicapLine b { color: var(--ink); }
+
+  #moveScroll { max-height: 200px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+  #moveList { list-style: none; margin: 0; padding: 6px 8px; font-family: var(--mono); font-size: 13.5px; }
+  #moveList li { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding: 2px 0; }
+  #moveList li:nth-child(odd) { background: var(--row-alt); }
+  #moveList .mn { color: var(--muted); }
+  #moveList .mv.cur { color: var(--accent2); font-weight: 700; }
+  #moveList .empty { display: block; color: var(--muted); font-family: var(--sans); font-size: 13px; }
+
+  #inviteLink { margin-bottom: 8px; }
+  .connline { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+  .connline i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; }
+  .connline i[data-state="live"] { background: var(--good); }
+  .connline i[data-state="connecting"] { background: var(--accent); }
+  .connline i[data-state="down"] { background: var(--bad); }
+
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--accent); color: var(--ink); padding: 9px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 30px var(--board-shadow); z-index: 20; max-width: 90vw; text-align: center; }
+
+  footer { max-width: 1120px; margin: 0 auto; padding: 0 16px 40px; color: var(--muted); font-size: 12.5px; }
+  footer code { font-family: var(--mono); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+  @media (max-width: 560px) {
+    .btn { padding: 8px 11px; font-size: 13.5px; }
+    .card { padding: 12px 12px; }
+    .statusbar { min-height: 40px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>EVEN<span>UP</span></h1>
+    <label class="themerow" for="selTheme"><span>Theme</span><select class="sel" id="selTheme" aria-label="Colour theme"></select></label>
+  </div>
+  <p class="tag">Chess with a head start. Take pieces off your own side before the first move, then play at one table or across two houses — one HTML file, no server, no account.</p>
+</header>
+
+<main class="wrap">
+  <section class="boardcol" aria-label="Board">
+    <div id="boardWrap">
+      <div id="board" role="group" aria-label="Chess board"></div>
+    </div>
+    <div class="statusbar">
+      <span id="status" aria-live="polite">Set the handicap</span>
+      <span id="statusSub"></span>
+    </div>
+    <div id="promoBar" hidden>
+      <span>Promote to</span>
+      <button type="button" data-promo="5" aria-label="Queen">&#9819;</button>
+      <button type="button" data-promo="4" aria-label="Rook">&#9820;</button>
+      <button type="button" data-promo="3" aria-label="Bishop">&#9821;</button>
+      <button type="button" data-promo="2" aria-label="Knight">&#9822;</button>
+    </div>
+    <div class="controls" id="playControls" hidden>
+      <button class="btn" id="btnHint" type="button">Hint</button>
+      <button class="btn" id="btnFlip" type="button">Flip</button>
+      <button class="btn danger" id="btnResign" type="button">Resign</button>
+      <button class="btn" id="btnNew" type="button">New game</button>
+    </div>
+    <div id="resignConfirm" hidden>
+      <span>Resign this game?</span>
+      <button class="btn danger" id="btnResignYes" type="button">Yes, I resign</button>
+      <button class="btn" id="btnResignNo" type="button">Keep playing</button>
+    </div>
+  </section>
+
+  <section class="side" aria-label="Game">
+    <div class="card" id="cardSetup">
+      <h2>Handicap</h2>
+      <div class="field">
+        <span class="lab" id="labSide">My side</span>
+        <div class="seg" role="group" aria-labelledby="labSide">
+          <button class="segbtn" id="segWhite" type="button" data-side="w" aria-pressed="true">White</button>
+          <button class="segbtn" id="segBlack" type="button" data-side="b" aria-pressed="false">Black</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lab">Names</span>
+        <div class="namerow">
+          <input id="inNameW" class="inp" maxlength="22" placeholder="White" aria-label="White player's name" autocomplete="off">
+          <input id="inNameB" class="inp" maxlength="22" placeholder="Black" aria-label="Black player's name" autocomplete="off">
+        </div>
+      </div>
+      <div class="field">
+        <span class="lab">Start down</span>
+        <div class="chips" id="presetRow"></div>
+      </div>
+      <div class="removed" id="removedList"></div>
+      <div class="matline" id="matLine"></div>
+      <div class="controls">
+        <button class="btn primary" id="btnPlayLocal" type="button">Pass &amp; play</button>
+        <button class="btn" id="btnPlayRemote" type="button">Play remotely</button>
+      </div>
+      <p class="note">Click a piece on the board to take it off, click the empty square to put it back. Kings stay — everything else is fair game.</p>
+    </div>
+
+    <div class="card" id="cardGame" hidden>
+      <h2>Score</h2>
+      <div class="score" id="scoreW"><span class="dot"></span><span class="nm" id="nameW">White</span><span class="pts" id="matW">0</span></div>
+      <div class="score" id="scoreB"><span class="dot"></span><span class="nm" id="nameB">Black</span><span class="pts" id="matB">0</span></div>
+      <div id="handicapLine"></div>
+      <h2 style="margin-top:14px">Moves</h2>
+      <div id="moveScroll"><ol id="moveList"><li class="empty">No moves yet.</li></ol></div>
+    </div>
+
+    <div class="card" id="cardInvite" hidden>
+      <h2>Invite</h2>
+      <input id="inviteLink" class="inp mono" readonly aria-label="Invite link">
+      <div class="controls" style="margin-top:0">
+        <button class="btn primary" id="btnCopy" type="button">Copy link</button>
+        <span class="connline"><i id="connDot" data-state="off"></i><span id="connText">Not connected</span></span>
+      </div>
+      <p class="note" id="inviteNote">Send this link however you like. It carries the whole position, so it works even if the live relay cannot reach you.</p>
+    </div>
+
+    <details class="card" id="cardHow">
+      <summary>How this works — and where the game lives</summary>
+      <p class="note">There is no server and no database. <b>The position lives in the link</b>: every move rewrites the address bar, and the other browser rebuilds the board from it.</p>
+      <p class="note">With both pages open at once, moves are relayed through a free public MQTT broker (three are tried in turn). The broker only passes messages along — it stores nothing you would miss, and the link is the fallback if it is unreachable: copy it after each move and the game still plays, just slower.</p>
+      <p class="note">Because the state travels in the address, <b>do not send a link you have moved past</b> — the newest link always wins, and each side takes the version with more moves.</p>
+    </details>
+  </section>
+</main>
+
+<div id="toast" hidden role="status" aria-live="polite"></div>
+
+<footer>
+  Single file, zero dependencies, works over <code>file://</code>. Legal moves are the perft-verified generator from <a href="https://github.com/nwfella/perft">perft</a>; the relay is a plain public MQTT broker.
+</footer>
+
+<script>
+/* CORE-START */
+function PerftCoreFactory() {
+  "use strict";
+
+  const WHITE = 0, BLACK = 1;
+  const PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
+  const F_QUIET = 0, F_DOUBLE = 1, F_KCASTLE = 2, F_QCASTLE = 3, F_CAPTURE = 4, F_EP = 5;
+  const MATE = 30000, INF = 1000000, MAXPLY = 120;
+  const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+  const KN_OFF = [31, 33, 14, 18, -31, -33, -14, -18];
+  const BI_OFF = [15, 17, -15, -17];
+  const RO_OFF = [16, -16, 1, -1];
+  const QU_OFF = [15, 17, -15, -17, 16, -16, 1, -1];
+
+  const PIECE_FROM = { p: 9, n: 10, b: 11, r: 12, q: 13, k: 14, P: 1, N: 2, B: 3, R: 4, Q: 5, K: 6 };
+  const PIECE_TO_CHAR = { 1: "P", 2: "N", 3: "B", 4: "R", 5: "Q", 6: "K", 9: "p", 10: "n", 11: "b", 12: "r", 13: "q", 14: "k" };
+
+  /* ---------------- Zobrist (deterministic PRNG: no Math.random in the core) ---------------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return (t ^ (t >>> 14)) >>> 0;
+    };
+  }
+  const rng = mulberry32(0x51ED270B);
+  const ZP1 = new Uint32Array(16 * 128), ZP2 = new Uint32Array(16 * 128);
+  for (let i = 0; i < ZP1.length; i++) { ZP1[i] = rng(); ZP2[i] = rng(); }
+  const ZC1 = new Uint32Array(16), ZC2 = new Uint32Array(16);
+  for (let i = 0; i < 16; i++) { ZC1[i] = rng(); ZC2[i] = rng(); }
+  const ZE1 = new Uint32Array(8), ZE2 = new Uint32Array(8);
+  for (let i = 0; i < 8; i++) { ZE1[i] = rng(); ZE2[i] = rng(); }
+  const ZS1 = rng(), ZS2 = rng();
+
+  /* ---------------- move encoding ---------------- */
+  function mkMove(from, to, promo, flag) { return (from | (to << 7) | (promo << 14) | (flag << 17)) >>> 0; }
+  const mFrom = (m) => m & 127;
+  const mTo = (m) => (m >> 7) & 127;
+  const mPromo = (m) => (m >> 14) & 7;
+  const mFlag = (m) => (m >> 17) & 7;
+  function sqName(sq) { return "abcdefgh"[sq & 7] + (1 + (sq >> 4)); }
+  function nameSq(s) { return ((s.charCodeAt(1) - 49) << 4) | (s.charCodeAt(0) - 97); }
+
+  /* ---------------- evaluation tables (simplified-eval set, rank 8 first) ---------------- */
+  const PST_PAWN = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+    5, 5, 10, 25, 25, 10, 5, 5,
+    0, 0, 0, 20, 20, 0, 0, 0,
+    5, -5, -10, 0, 0, -10, -5, 5,
+    5, 10, 10, -20, -20, 10, 10, 5,
+    0, 0, 0, 0, 0, 0, 0, 0];
+  const PST_KNIGHT = [
+    -50, -40, -30, -30, -30, -30, -40, -50,
+    -40, -20, 0, 0, 0, 0, -20, -40,
+    -30, 0, 10, 15, 15, 10, 0, -30,
+    -30, 5, 15, 20, 20, 15, 5, -30,
+    -30, 0, 15, 20, 20, 15, 0, -30,
+    -30, 5, 10, 15, 15, 10, 5, -30,
+    -40, -20, 0, 5, 5, 0, -20, -40,
+    -50, -40, -30, -30, -30, -30, -40, -50];
+  const PST_BISHOP = [
+    -20, -10, -10, -10, -10, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 10, 10, 5, 0, -10,
+    -10, 5, 5, 10, 10, 5, 5, -10,
+    -10, 0, 10, 10, 10, 10, 0, -10,
+    -10, 10, 10, 10, 10, 10, 10, -10,
+    -10, 5, 0, 0, 0, 0, 5, -10,
+    -20, -10, -10, -10, -10, -10, -10, -20];
+  const PST_ROOK = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    5, 10, 10, 10, 10, 10, 10, 5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    0, 0, 0, 5, 5, 0, 0, 0];
+  const PST_QUEEN = [
+    -20, -10, -10, -5, -5, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 5, 5, 5, 0, -10,
+    -5, 0, 5, 5, 5, 5, 0, -5,
+    0, 0, 5, 5, 5, 5, 0, -5,
+    -10, 5, 5, 5, 5, 5, 0, -10,
+    -10, 0, 5, 0, 0, 0, 0, -10,
+    -20, -10, -10, -5, -5, -10, -10, -20];
+  const PST_KING_MG = [
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -20, -30, -30, -40, -40, -30, -30, -20,
+    -10, -20, -20, -20, -20, -20, -20, -10,
+    20, 20, 0, 0, 0, 0, 20, 20,
+    20, 30, 10, 0, 0, 10, 30, 20];
+  const PST_KING_EG = [
+    -50, -40, -30, -20, -20, -30, -40, -50,
+    -30, -20, -10, 0, 0, -10, -20, -30,
+    -30, -10, 20, 30, 30, 20, -10, -30,
+    -30, -10, 30, 40, 40, 30, -10, -30,
+    -30, -10, 30, 40, 40, 30, -10, -30,
+    -30, -10, 20, 30, 30, 20, -10, -30,
+    -30, -30, 0, 0, 0, 0, -30, -30,
+    -50, -30, -30, -30, -30, -30, -30, -50];
+  const VALUE = [0, 100, 320, 330, 500, 900, 0];
+  const PST = [null, PST_PAWN, PST_KNIGHT, PST_BISHOP, PST_ROOK, PST_QUEEN, null];
+
+  /* ---------------- transposition table (shared across searches) ---------------- */
+  const TT_BITS = 19, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
+  const TT_K1 = new Int32Array(TT_SIZE), TT_K2 = new Int32Array(TT_SIZE);
+  const TT_MV = new Int32Array(TT_SIZE), TT_SC = new Int16Array(TT_SIZE);
+  const TT_DP = new Int8Array(TT_SIZE), TT_FL = new Int8Array(TT_SIZE);
+  const TT_EXACT = 1, TT_ALPHA = 2, TT_BETA = 3;
+  function clearTT() { TT_FL.fill(0); TT_K1.fill(0); TT_K2.fill(0); }
+
+  /* ---------------- Position ---------------- */
+  class Position {
+    constructor(fen) {
+      this.b = new Int8Array(128);
+      this.kingSq = new Int32Array(2);
+      this.uCap = new Int8Array(512);
+      this.uCapSq = new Int16Array(512);
+      this.uCastling = new Int8Array(512);
+      this.uEp = new Int16Array(512);
+      this.uHalf = new Int16Array(512);
+      this.hist1 = new Uint32Array(4096);
+      this.hist2 = new Uint32Array(4096);
+      this.histLen = 0;
+      this.ply = 0;
+      this._b = [];
+      this.setFen(fen || START_FEN);
+    }
+
+    /* independent, from-scratch hash — used at load and by the gate to verify the incremental hash */
+    computeHash() {
+      let h1 = 0, h2 = 0;
+      for (let sq = 0; sq < 128; sq++) {
+        if (sq & 0x88) continue;
+        const p = this.b[sq];
+        if (p) { const k = p * 128 + sq; h1 ^= ZP1[k]; h2 ^= ZP2[k]; }
+      }
+      if (this.side === BLACK) { h1 ^= ZS1; h2 ^= ZS2; }
+      h1 ^= ZC1[this.castling]; h2 ^= ZC2[this.castling];
+      if (this.ep >= 0) { const f = this.ep & 7; h1 ^= ZE1[f]; h2 ^= ZE2[f]; }
+      return [h1 >>> 0, h2 >>> 0];
+    }
+
+    setFen(fen) {
+      if (typeof fen !== "string") throw new Error("FEN must be a string");
+      const parts = fen.trim().split(/\s+/);
+      if (parts.length < 4) throw new Error("FEN needs at least 4 fields");
+      this.b.fill(0);
+      let rank = 7, file = 0;
+      for (let i = 0; i < parts[0].length; i++) {
+        const ch = parts[0][i];
+        if (ch === "/") { rank--; file = 0; }
+        else if (ch >= "1" && ch <= "8") file += +ch;
+        else {
+          const p = PIECE_FROM[ch];
+          if (!p) throw new Error("bad FEN piece '" + ch + "'");
+          if (rank < 0 || file > 7) throw new Error("FEN board does not fit 8x8");
+          const sq = (rank << 4) | file;
+          if (this.b[sq]) throw new Error("FEN board square used twice");
+          this.b[sq] = p;
+          if ((p & 7) === KING) this.kingSq[p >> 3] = sq;
+          file++;
+        }
+      }
+      if (rank !== 0) throw new Error("FEN board has too few ranks");
+      if (this.b[this.kingSq[WHITE]] !== KING) throw new Error("FEN has no white king");
+      if (this.b[this.kingSq[BLACK]] !== 14) throw new Error("FEN has no black king");
+      this.side = parts[1] === "b" ? BLACK : parts[1] === "w" ? WHITE : (() => { throw new Error("bad FEN side"); })();
+      let cr = 0;
+      const cstr = parts[2];
+      if (cstr !== "-") {
+        if (cstr.indexOf("K") >= 0) cr |= 1;
+        if (cstr.indexOf("Q") >= 0) cr |= 2;
+        if (cstr.indexOf("k") >= 0) cr |= 4;
+        if (cstr.indexOf("q") >= 0) cr |= 8;
+      }
+      this.castling = cr;
+      if (parts[3] === "-") this.ep = -1;
+      else {
+        if (!/^[a-h][1-8]$/.test(parts[3])) throw new Error("bad FEN en-passant square");
+        this.ep = nameSq(parts[3]);
+      }
+      this.half = parts[4] !== undefined ? +parts[4] : 0;
+      this.fullmove = parts[5] !== undefined ? +parts[5] : 1;
+      if (!(this.half >= 0) || !(this.fullmove >= 1)) throw new Error("bad FEN clocks");
+      this.ply = 0;
+      this.histLen = 0;
+      const h = this.computeHash();
+      this.h1 = h[0]; this.h2 = h[1];
+      this.pushKey();
+      return this;
+    }
+
+    fen() {
+      let s = "";
+      for (let rank = 7; rank >= 0; rank--) {
+        let empty = 0;
+        for (let file = 0; file < 8; file++) {
+          const p = this.b[(rank << 4) | file];
+          if (!p) empty++;
+          else { if (empty) { s += empty; empty = 0; } s += PIECE_TO_CHAR[p]; }
+        }
+        if (empty) s += empty;
+        if (rank) s += "/";
+      }
+      let cast = "";
+      if (this.castling & 1) cast += "K";
+      if (this.castling & 2) cast += "Q";
+      if (this.castling & 4) cast += "k";
+      if (this.castling & 8) cast += "q";
+      return s + " " + (this.side === WHITE ? "w" : "b") + " " + (cast || "-") + " " +
+        (this.ep >= 0 ? sqName(this.ep) : "-") + " " + this.half + " " + this.fullmove;
+    }
+
+    pushKey() {
+      this.hist1[this.histLen] = this.h1;
+      this.hist2[this.histLen] = this.h2;
+      this.histLen++;
+    }
+
+    /* append position hashes that occurred BEFORE the current position (game history) */
+    setPrior(keys) {
+      if (!keys || !keys.length) return this;
+      const cur1 = this.h1, cur2 = this.h2;
+      const n = this.histLen - 1; // entries before the current position
+      const extra = Math.min(keys.length, 4095 - n);
+      for (let i = n - 1; i >= 0; i--) { this.hist1[i + extra] = this.hist1[i]; this.hist2[i + extra] = this.hist2[i]; }
+      for (let i = 0; i < extra; i++) { this.hist1[i] = keys[i][0]; this.hist2[i] = keys[i][1]; }
+      this.hist1[n + extra] = cur1; this.hist2[n + extra] = cur2;
+      this.histLen = n + extra + 1;
+      return this;
+    }
+
+    repCount() {
+      let c = 0;
+      const h1 = this.h1, h2 = this.h2, n = this.histLen;
+      for (let i = 0; i < n; i++) if (this.hist1[i] === h1 && this.hist2[i] === h2) c++;
+      return c;
+    }
+
+    isThreefold() { return this.repCount() >= 3; }
+
+    buf(ply) { let a = this._b[ply]; if (!a) { a = new Int32Array(256); this._b[ply] = a; } return a; }
+
+    attacked(sq, by) {
+      const b = this.b;
+      const pd = by === WHITE ? -16 : 16;
+      let t = sq + pd - 1;
+      if (!(t & 0x88) && b[t] === (PAWN | (by << 3))) return true;
+      t = sq + pd + 1;
+      if (!(t & 0x88) && b[t] === (PAWN | (by << 3))) return true;
+      const kn = KNIGHT | (by << 3);
+      for (let i = 0; i < 8; i++) { t = sq + KN_OFF[i]; if (!(t & 0x88) && b[t] === kn) return true; }
+      const kg = KING | (by << 3);
+      for (let i = 0; i < 8; i++) { t = sq + QU_OFF[i]; if (!(t & 0x88) && b[t] === kg) return true; }
+      const bq = QUEEN | (by << 3), bq2 = BISHOP | (by << 3), rq = ROOK | (by << 3);
+      for (let i = 0; i < 4; i++) {
+        const d = BI_OFF[i]; t = sq + d;
+        while (!(t & 0x88)) { const p = b[t]; if (p) { if (p === bq || p === bq2) return true; break; } t += d; }
+      }
+      for (let i = 0; i < 4; i++) {
+        const d = RO_OFF[i]; t = sq + d;
+        while (!(t & 0x88)) { const p = b[t]; if (p) { if (p === bq || p === rq) return true; break; } t += d; }
+      }
+      return false;
+    }
+
+    inCheck(color) {
+      if (color === undefined) color = this.side;
+      return this.attacked(this.kingSq[color], color ^ 1);
+    }
+
+    insufficientMaterial() {
+      let minors = 0, knights = 0, light = 0, dark = 0;
+      for (let sq = 0; sq < 128; sq++) {
+        if (sq & 0x88) continue;
+        const p = this.b[sq]; if (!p) continue;
+        const t = p & 7;
+        if (t === KING) continue;
+        if (t === PAWN || t === ROOK || t === QUEEN) return false;
+        minors++;
+        if (t === KNIGHT) knights++;
+        else { if ((((sq >> 4) + (sq & 7)) & 1) === 0) dark++; else light++; }
+      }
+      if (minors <= 1) return true;                 // K vs K, K+N vs K, K+B vs K
+      if (knights === 0 && (light === 0 || dark === 0)) return true; // all bishops on one square colour
+      return false;
+    }
+
+    /* ---------------- make / unmake ---------------- */
+    make(m) {
+      const b = this.b;
+      const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, flag = (m >> 17) & 7;
+      const piece = b[from], color = piece >> 3, type = piece & 7, them = color ^ 1;
+      const ply = this.ply;
+      let capSq = -1, capPiece = 0;
+      if (flag === F_EP) { capSq = to + (color === WHITE ? -16 : 16); capPiece = b[capSq]; }
+      else if (flag === F_CAPTURE) { capSq = to; capPiece = b[to]; }
+      this.uCap[ply] = capPiece; this.uCapSq[ply] = capSq;
+      this.uCastling[ply] = this.castling; this.uEp[ply] = this.ep; this.uHalf[ply] = this.half;
+
+      let h1 = this.h1, h2 = this.h2;
+      if (this.ep >= 0) { const f = this.ep & 7; h1 ^= ZE1[f]; h2 ^= ZE2[f]; }
+      h1 ^= ZC1[this.castling]; h2 ^= ZC2[this.castling];
+      h1 ^= ZS1; h2 ^= ZS2;
+
+      let k = piece * 128 + from; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+      k = piece * 128 + to; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+      b[from] = 0;
+      if (capPiece) {
+        k = capPiece * 128 + capSq; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+        b[capSq] = 0;
+      }
+      b[to] = piece;
+      if (promo) {
+        const np = promo | (color << 3);
+        k = piece * 128 + to; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+        k = np * 128 + to; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+        b[to] = np;
+      }
+      if (flag === F_KCASTLE) {
+        const rf = from + 3, rt = from + 1, rp = ROOK | (color << 3);
+        b[rf] = 0; b[rt] = rp;
+        k = rp * 128 + rf; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+        k = rp * 128 + rt; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+      } else if (flag === F_QCASTLE) {
+        const rf = from - 4, rt = from - 1, rp = ROOK | (color << 3);
+        b[rf] = 0; b[rt] = rp;
+        k = rp * 128 + rf; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+        k = rp * 128 + rt; h1 ^= ZP1[k]; h2 ^= ZP2[k];
+      }
+      if (type === KING) this.kingSq[color] = to;
+
+      let cr = this.castling;
+      if (type === KING) cr &= color === WHITE ? ~3 : ~12;
+      if (from === 0 || to === 0) cr &= ~2;
+      if (from === 7 || to === 7) cr &= ~1;
+      if (from === 112 || to === 112) cr &= ~8;
+      if (from === 119 || to === 119) cr &= ~4;
+      this.castling = cr;
+      h1 ^= ZC1[cr]; h2 ^= ZC2[cr];
+
+      if (flag === F_DOUBLE) {
+        this.ep = from + (color === WHITE ? 16 : -16);
+        const f = this.ep & 7; h1 ^= ZE1[f]; h2 ^= ZE2[f];
+      } else this.ep = -1;
+
+      this.half = (type === PAWN || capPiece) ? 0 : this.half + 1;
+      if (color === BLACK) this.fullmove++;
+      this.side = them;
+      this.h1 = h1 >>> 0; this.h2 = h2 >>> 0;
+      this.ply = ply + 1;
+      this.pushKey();
+    }
+
+    unmake(m) {
+      const b = this.b;
+      const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, flag = (m >> 17) & 7;
+      const ply = this.ply - 1;
+      const movedNow = b[to];
+      const color = movedNow >> 3;
+      const piece = promo ? (PAWN | (color << 3)) : movedNow;
+      const type = piece & 7;
+      const capPiece = this.uCap[ply], capSq = this.uCapSq[ply];
+
+      b[from] = piece; b[to] = 0;
+      if (capPiece) b[capSq] = capPiece;
+      if (flag === F_KCASTLE) {
+        const rp = ROOK | (color << 3);
+        b[from + 1] = 0; b[from + 3] = rp;
+      } else if (flag === F_QCASTLE) {
+        const rp = ROOK | (color << 3);
+        b[from - 1] = 0; b[from - 4] = rp;
+      }
+      if (type === KING) this.kingSq[color] = from;
+      this.castling = this.uCastling[ply];
+      this.ep = this.uEp[ply];
+      this.half = this.uHalf[ply];
+      if (color === BLACK) this.fullmove--;
+      this.side = color;
+      this.ply = ply;
+      this.histLen--;
+      this.h1 = this.hist1[this.histLen - 1];
+      this.h2 = this.hist2[this.histLen - 1];
+    }
+
+    /* ---------------- move generation ---------------- */
+    gen(out, capsOnly) {
+      const b = this.b, us = this.side, them = us ^ 1, ep = this.ep;
+      const them8 = them << 3;
+      let n = 0;
+      for (let rank = 0; rank < 8; rank++) {
+        for (let file = 0; file < 8; file++) {
+          const sq = (rank << 4) | file, p = b[sq];
+          if (!p || (p >> 3) !== us) continue;
+          const type = p & 7;
+          if (type === PAWN) {
+            const fwd = us === WHITE ? 16 : -16;
+            const promoRank = us === WHITE ? 6 : 1;
+            const startRank = us === WHITE ? 1 : 6;
+            const one = sq + fwd;
+            if (b[one] === 0) {
+              if (rank === promoRank) {
+                out[n++] = mkMove(sq, one, QUEEN, F_QUIET);
+                out[n++] = mkMove(sq, one, ROOK, F_QUIET);
+                out[n++] = mkMove(sq, one, BISHOP, F_QUIET);
+                out[n++] = mkMove(sq, one, KNIGHT, F_QUIET);
+              } else {
+                if (!capsOnly) out[n++] = mkMove(sq, one, 0, F_QUIET);
+                if (rank === startRank && b[sq + 2 * fwd] === 0) out[n++] = mkMove(sq, sq + 2 * fwd, 0, F_DOUBLE);
+              }
+            }
+            const d1 = fwd - 1, d2 = fwd + 1;
+            for (let di = 0; di < 2; di++) {
+              const t = sq + (di ? d2 : d1);
+              if (t & 0x88) continue;
+              const tp = b[t];
+              if (tp) {
+                if ((tp >> 3) === them) {
+                  if (rank === promoRank) {
+                    out[n++] = mkMove(sq, t, QUEEN, F_CAPTURE);
+                    out[n++] = mkMove(sq, t, ROOK, F_CAPTURE);
+                    out[n++] = mkMove(sq, t, BISHOP, F_CAPTURE);
+                    out[n++] = mkMove(sq, t, KNIGHT, F_CAPTURE);
+                  } else out[n++] = mkMove(sq, t, 0, F_CAPTURE);
+                }
+              } else if (t === ep && ep >= 0) out[n++] = mkMove(sq, t, 0, F_EP);
+            }
+          } else if (type === KNIGHT) {
+            for (let i = 0; i < 8; i++) {
+              const t = sq + KN_OFF[i];
+              if (t & 0x88) continue;
+              const tp = b[t];
+              if (!tp) { if (!capsOnly) out[n++] = mkMove(sq, t, 0, F_QUIET); }
+              else if ((tp >> 3) === them) out[n++] = mkMove(sq, t, 0, F_CAPTURE);
+            }
+          } else if (type === KING) {
+            for (let i = 0; i < 8; i++) {
+              const t = sq + QU_OFF[i];
+              if (t & 0x88) continue;
+              const tp = b[t];
+              if (!tp) { if (!capsOnly) out[n++] = mkMove(sq, t, 0, F_QUIET); }
+              else if ((tp >> 3) === them) out[n++] = mkMove(sq, t, 0, F_CAPTURE);
+            }
+            if (!capsOnly) {
+              if (us === WHITE) {
+                if ((this.castling & 1) && b[5] === 0 && b[6] === 0 && b[7] === ROOK && b[4] === KING &&
+                    !this.attacked(4, BLACK) && !this.attacked(5, BLACK)) out[n++] = mkMove(4, 6, 0, F_KCASTLE);
+                if ((this.castling & 2) && b[1] === 0 && b[2] === 0 && b[3] === 0 && b[0] === ROOK && b[4] === KING &&
+                    !this.attacked(4, BLACK) && !this.attacked(3, BLACK) && !this.attacked(2, BLACK)) out[n++] = mkMove(4, 2, 0, F_QCASTLE);
+              } else {
+                if ((this.castling & 4) && b[117] === 0 && b[118] === 0 && b[119] === 12 && b[116] === 14 &&
+                    !this.attacked(116, WHITE) && !this.attacked(117, WHITE)) out[n++] = mkMove(116, 118, 0, F_KCASTLE);
+                if ((this.castling & 8) && b[113] === 0 && b[114] === 0 && b[115] === 0 && b[112] === 12 && b[116] === 14 &&
+                    !this.attacked(116, WHITE) && !this.attacked(115, WHITE) && !this.attacked(114, WHITE)) out[n++] = mkMove(116, 114, 0, F_QCASTLE);
+              }
+            }
+          } else {
+            const offs = type === BISHOP ? BI_OFF : type === ROOK ? RO_OFF : QU_OFF;
+            const cnt = (type === BISHOP || type === ROOK) ? 4 : 8;
+            for (let i = 0; i < cnt; i++) {
+              const d = offs[i];
+              let t = sq + d;
+              while (!(t & 0x88)) {
+                const tp = b[t];
+                if (!tp) { if (!capsOnly) out[n++] = mkMove(sq, t, 0, F_QUIET); }
+                else { if ((tp >> 3) === them) out[n++] = mkMove(sq, t, 0, F_CAPTURE); break; }
+                t += d;
+              }
+            }
+          }
+        }
+      }
+      return n;
+    }
+
+    legalMoves() {
+      const out = this.buf(this.ply);
+      const n = this.gen(out, false);
+      const us = this.side;
+      const res = [];
+      for (let i = 0; i < n; i++) {
+        const m = out[i];
+        this.make(m);
+        if (!this.attacked(this.kingSq[us], us ^ 1)) res.push(m);
+        this.unmake(m);
+      }
+      return res;
+    }
+
+    perft(depth) {
+      if (depth <= 0) return 1;
+      const out = this.buf(this.ply);
+      const n = this.gen(out, false);
+      const us = this.side;
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const m = out[i];
+        this.make(m);
+        if (!this.attacked(this.kingSq[us], us ^ 1)) total += depth === 1 ? 1 : this.perft(depth - 1);
+        this.unmake(m);
+      }
+      return total;
+    }
+
+    /* ---------------- notation ---------------- */
+    moveToUci(m) {
+      const promo = (m >> 14) & 7;
+      return sqName(m & 127) + sqName((m >> 7) & 127) + (promo ? "nbrq"[promo - 2] : "");
+    }
+
+    uciToMove(uci) {
+      if (!/^[a-h][1-8][a-h][1-8][nbrq]?$/.test(uci)) return 0;
+      const from = nameSq(uci.slice(0, 2)), to = nameSq(uci.slice(2, 4));
+      const promoChar = uci.length === 5 ? uci[4] : "";
+      const moves = this.legalMoves();
+      for (let i = 0; i < moves.length; i++) {
+        const m = moves[i];
+        if ((m & 127) !== from || ((m >> 7) & 127) !== to) continue;
+        const promo = (m >> 14) & 7;
+        if (promoChar) { if (promo && "nbrq"[promo - 2] === promoChar) return m; }
+        else if (!promo) return m;
+      }
+      return 0;
+    }
+
+    san(m) {
+      const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, flag = (m >> 17) & 7;
+      const p = this.b[from];
+      if (!p) return "?";
+      const type = p & 7, color = p >> 3;
+      let s;
+      if (flag === F_KCASTLE) s = "O-O";
+      else if (flag === F_QCASTLE) s = "O-O-O";
+      else if (type === PAWN) {
+        s = "";
+        if (flag === F_CAPTURE || flag === F_EP) s += "abcdefgh"[from & 7] + "x";
+        s += sqName(to);
+        if (promo) s += "=" + "NBRQ"[promo - 2];
+      } else {
+        s = "PNBRQK"[type - 1];
+        let ambig = 0, sameFile = false, sameRank = false;
+        const lm = this.legalMoves();
+        for (let i = 0; i < lm.length; i++) {
+          const x = lm[i];
+          if (x === m) continue;
+          const xf = x & 127, xt = (x >> 7) & 127;
+          if (xt !== to || xf === from) continue;
+          const xp = this.b[xf];
+          if ((xp & 7) !== type || (xp >> 3) !== color) continue;
+          ambig++;
+          if ((xf & 7) === (from & 7)) sameFile = true;
+          if ((xf >> 4) === (from >> 4)) sameRank = true;
+        }
+        if (ambig) {
+          if (!sameFile) s += "abcdefgh"[from & 7];
+          else if (!sameRank) s += (1 + (from >> 4));
+          else s += sqName(from);
+        }
+        if (flag === F_CAPTURE) s += "x";
+        s += sqName(to);
+      }
+      this.make(m);
+      const chk = this.inCheck();
+      if (chk) s += this.legalMoves().length ? "+" : "#";
+      this.unmake(m);
+      return s;
+    }
+
+    /* ---------------- evaluation ---------------- */
+    evalWhite() {
+      const b = this.b;
+      let score = 0, npm = 0, wK = -1, bK = -1, wB = 0, bB = 0;
+      const wpf = [0, 0, 0, 0, 0, 0, 0, 0], bpf = [0, 0, 0, 0, 0, 0, 0, 0];
+      for (let rank = 0; rank < 8; rank++) {
+        for (let file = 0; file < 8; file++) {
+          const sq = (rank << 4) | file, p = b[sq];
+          if (!p) continue;
+          const type = p & 7, col = p >> 3;
+          const idx = col === WHITE ? (((7 - rank) << 3) | file) : ((rank << 3) | file);
+          let v;
+          if (type === PAWN) { v = 100 + PST_PAWN[idx]; if (col === WHITE) wpf[file]++; else bpf[file]++; }
+          else if (type === KNIGHT) { v = 320 + PST_KNIGHT[idx]; npm += 320; }
+          else if (type === BISHOP) { v = 330 + PST_BISHOP[idx]; npm += 330; if (col === WHITE) wB++; else bB++; }
+          else if (type === ROOK) { v = 500 + PST_ROOK[idx]; npm += 500; }
+          else if (type === QUEEN) { v = 900 + PST_QUEEN[idx]; npm += 900; }
+          else { if (col === WHITE) wK = sq; else bK = sq; continue; }
+          if (col === WHITE) score += v; else score -= v;
+        }
+      }
+      const KGT = npm < 2400 ? PST_KING_EG : PST_KING_MG;
+      score += KGT[(((7 - (wK >> 4)) << 3) | (wK & 7))];
+      score -= KGT[(((bK >> 4) << 3) | (bK & 7))];
+      if (wB >= 2) score += 30;
+      if (bB >= 2) score -= 30;
+      for (let f = 0; f < 8; f++) {
+        if (wpf[f] > 1) score -= 12 * (wpf[f] - 1);
+        if (bpf[f] > 1) score += 12 * (bpf[f] - 1);
+      }
+      return score;
+    }
+
+    evaluate() { const s = this.evalWhite(); if (s === 0) return 0; return this.side === WHITE ? s : -s; }
+
+    /* ---------------- search ---------------- */
+    makeCtx(timeMs) {
+      return {
+        nodes: 0, timeUp: false,
+        deadline: timeMs > 0 ? Date.now() + timeMs : Infinity,
+        pvLen: new Int32Array(MAXPLY),
+        pv: new Int32Array(MAXPLY * MAXPLY),
+        killer: new Int32Array(MAXPLY * 2),
+        hist: new Int32Array(16 * 128),
+        mb: new Int32Array(MAXPLY * 256),
+        sc: new Int32Array(MAXPLY * 256)
+      };
+    }
+
+    quiesce(alpha, beta, ply, ctx) {
+      if (((ctx.nodes++) & 2047) === 0 && Date.now() > ctx.deadline) ctx.timeUp = true;
+      if (ctx.timeUp) return 0;
+      if (ply >= MAXPLY - 2) return this.evaluate();
+      const inChk = this.inCheck();
+      let best;
+      if (!inChk) {
+        const stand = this.evaluate();
+        if (stand >= beta) return stand;
+        if (stand > alpha) alpha = stand;
+        best = stand;
+      } else best = -INF;
+      const pb = this.buf(ply);
+      const n = this.gen(pb, !inChk);
+      const base = ply * 256, mb = ctx.mb, sc = ctx.sc;
+      const us = this.side;
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        const m = pb[i];
+        const to = (m >> 7) & 127, promo = (m >> 14) & 7, fl = (m >> 17) & 7;
+        const aType = this.b[m & 127] & 7;
+        const vType = fl === F_EP ? PAWN : fl === F_CAPTURE ? (this.b[to] & 7) : 0;
+        this.make(m);
+        if (!this.attacked(this.kingSq[us], us ^ 1)) {
+          let s = vType ? 1000000 + VALUE[vType] * 10 - VALUE[aType] : 0;
+          if (promo) s += 900000 + VALUE[promo] * 10;
+          mb[base + k] = m; sc[base + k] = s; k++;
+        }
+        this.unmake(m);
+      }
+      if (inChk && k === 0) return -MATE + ply;
+      for (let i = 1; i < k; i++) {
+        const mv = mb[base + i], sv = sc[base + i];
+        let j = i - 1;
+        while (j >= 0 && sc[base + j] < sv) { mb[base + j + 1] = mb[base + j]; sc[base + j + 1] = sc[base + j]; j--; }
+        mb[base + j + 1] = mv; sc[base + j + 1] = sv;
+      }
+      for (let i = 0; i < k; i++) {
+        const m = mb[base + i];
+        this.make(m);
+        const s = -this.quiesce(-beta, -alpha, ply + 1, ctx);
+        this.unmake(m);
+        if (ctx.timeUp) return 0;
+        if (s > best) {
+          best = s;
+          if (s > alpha) { alpha = s; if (alpha >= beta) break; }
+        }
+      }
+      return best;
+    }
+
+    negamax(depth, alpha, beta, ply, ctx) {
+      if (((ctx.nodes++) & 2047) === 0 && Date.now() > ctx.deadline) ctx.timeUp = true;
+      if (ctx.timeUp) return 0;
+      if (ply >= MAXPLY - 2) return this.evaluate();
+      if (ply > 0) {
+        if (this.half >= 100) return 0;
+        if (this.repCount() >= 2) return 0;
+        if (this.insufficientMaterial()) return 0;
+      }
+      if (depth <= 0) return this.quiesce(alpha, beta, ply, ctx);
+
+      ctx.pvLen[ply] = 0;
+      const ttI = this.h1 & TT_MASK;
+      let ttMove = 0;
+      if (TT_FL[ttI] !== 0 && TT_K1[ttI] === (this.h1 | 0) && TT_K2[ttI] === (this.h2 | 0)) {
+        ttMove = TT_MV[ttI];
+        if (ply > 0 && TT_DP[ttI] >= depth) {
+          let s = TT_SC[ttI];
+          if (s > MATE - 1000) s -= ply; else if (s < -MATE + 1000) s += ply;
+          const f = TT_FL[ttI];
+          if (f === TT_EXACT) return s;
+          if (f === TT_BETA && s >= beta) return s;
+          if (f === TT_ALPHA && s <= alpha) return s;
+        }
+      }
+
+      const inChk = this.inCheck();
+      const pb = this.buf(ply);
+      const n = this.gen(pb, false);
+      const us = this.side;
+      const base = ply * 256, mb = ctx.mb, sc = ctx.sc;
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        const m = pb[i];
+        const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, fl = (m >> 17) & 7;
+        const aType = this.b[from] & 7;
+        const capType = fl === F_EP ? PAWN : fl === F_CAPTURE ? (this.b[to] & 7) : 0;
+        this.make(m);
+        if (!this.attacked(this.kingSq[us], us ^ 1)) {
+          let s;
+          if (m === ttMove) s = 20000000;
+          else if (capType) s = 1000000 + VALUE[capType] * 10 - VALUE[aType] + (promo ? 500 : 0);
+          else if (promo) s = 900000 + VALUE[promo] * 10;
+          else if (ctx.killer[ply * 2] === m) s = 800000;
+          else if (ctx.killer[ply * 2 + 1] === m) s = 790000;
+          else s = ctx.hist[(this.b[from] & 15) * 128 + to];
+          mb[base + k] = m; sc[base + k] = s; k++;
+        }
+        this.unmake(m);
+      }
+
+      if (k === 0) {
+        const sc0 = inChk ? -MATE + ply : 0;
+        TT_K1[ttI] = this.h1 | 0; TT_K2[ttI] = this.h2 | 0; TT_MV[ttI] = 0;
+        TT_SC[ttI] = inChk ? -MATE : 0;
+        TT_DP[ttI] = depth; TT_FL[ttI] = TT_EXACT;
+        return sc0;
+      }
+
+      for (let i = 1; i < k; i++) {
+        const mv = mb[base + i], sv = sc[base + i];
+        let j = i - 1;
+        while (j >= 0 && sc[base + j] < sv) { mb[base + j + 1] = mb[base + j]; sc[base + j + 1] = sc[base + j]; j--; }
+        mb[base + j + 1] = mv; sc[base + j + 1] = sv;
+      }
+
+      let best = -INF, bestMove = 0, flag = TT_ALPHA;
+      for (let i = 0; i < k; i++) {
+        const m = mb[base + i];
+        const moverType = this.b[m & 127] & 15;
+        this.make(m);
+        let s;
+        if (i === 0) s = -this.negamax(depth - 1, -beta, -alpha, ply + 1, ctx);
+        else {
+          s = -this.negamax(depth - 1, -alpha - 1, -alpha, ply + 1, ctx);
+          if (s > alpha && s < beta) s = -this.negamax(depth - 1, -beta, -alpha, ply + 1, ctx);
+        }
+        this.unmake(m);
+        if (ctx.timeUp) return 0;
+        if (s > best) {
+          best = s; bestMove = m;
+          if (s > alpha) {
+            alpha = s; flag = TT_EXACT;
+            const cl = ctx.pvLen[ply + 1];
+            ctx.pv[ply * MAXPLY] = m;
+            for (let j = 0; j < cl && j < MAXPLY - 1; j++) ctx.pv[ply * MAXPLY + 1 + j] = ctx.pv[(ply + 1) * MAXPLY + j];
+            ctx.pvLen[ply] = cl + 1;
+            if (alpha >= beta) {
+              flag = TT_BETA;
+              if (!this.isCaptureMove(m)) {
+                if (ctx.killer[ply * 2] !== m) { ctx.killer[ply * 2 + 1] = ctx.killer[ply * 2]; ctx.killer[ply * 2] = m; }
+                const hI = moverType * 128 + ((m >> 7) & 127);
+                ctx.hist[hI] += depth * depth;
+                if (ctx.hist[hI] > 500000) { for (let z = 0; z < ctx.hist.length; z++) ctx.hist[z] >>= 1; }
+              }
+              break;
+            }
+          }
+        }
+      }
+      TT_K1[ttI] = this.h1 | 0; TT_K2[ttI] = this.h2 | 0; TT_MV[ttI] = bestMove;
+      let stored = best;
+      if (stored > MATE - 1000) stored += ply; else if (stored < -MATE + 1000) stored -= ply;
+      TT_SC[ttI] = stored; TT_DP[ttI] = depth; TT_FL[ttI] = flag;
+      return best;
+    }
+
+    isCaptureMove(m) {
+      const fl = (m >> 17) & 7;
+      return fl === F_CAPTURE || fl === F_EP;
+    }
+
+    /* walk the transposition table from the root to rebuild a full principal variation */
+    pvFromTT(firstMove, maxLen) {
+      const out = [];
+      if (!firstMove) return out;
+      const made = [];
+      const seen = { };
+      let m = firstMove;
+      const lim = maxLen || 24;
+      for (let i = 0; i < lim; i++) {
+        out.push(m);
+        this.make(m);
+        made.push(m);
+        const k = this.h1 + ":" + this.h2;
+        if (seen[k]) break;
+        seen[k] = 1;
+        const ttI = this.h1 & TT_MASK;
+        let next = 0;
+        if (TT_FL[ttI] !== 0 && TT_K1[ttI] === (this.h1 | 0) && TT_K2[ttI] === (this.h2 | 0)) {
+          const tm = TT_MV[ttI];
+          if (tm) {
+            const lm = this.legalMoves();
+            for (let z = 0; z < lm.length; z++) if (lm[z] === tm) { next = tm; break; }
+          }
+        }
+        if (!next) break;
+        m = next;
+      }
+      for (let i = made.length - 1; i >= 0; i--) this.unmake(made[i]);
+      return out;
+    }
+
+    mateInOf(score) {
+      if (score > MATE - 1000) return Math.ceil((MATE - score) / 2);
+      if (score < -MATE + 1000) return -Math.ceil((MATE + score) / 2);
+      return 0;
+    }
+
+    /* searchBest: iterative deepening; onInfo called after each completed depth */
+    searchBest(opts) {
+      opts = opts || {};
+      const maxDepth = Math.min(opts.maxDepth || 4, MAXPLY - 4);
+      const timeMs = opts.timeMs || 0;
+      const onInfo = opts.onInfo || null;
+      const ctx = this.makeCtx(timeMs);
+      const t0 = Date.now();
+      const roots = this.legalMoves();
+      const rootCount = roots.length;
+      if (rootCount === 0) {
+        const mated = this.inCheck();
+        return { bestMove: 0, bestUci: null, bestSan: null, score: mated ? -MATE : 0, mateIn: 0,
+          depth: 0, nodes: 0, nps: 0, timeMs: 0, pv: [], legal: 0, rootScores: [], mated, stalemate: !mated };
+      }
+      let ordered = roots.slice();
+      let bestMove = ordered[0], bestScore = 0, completed = 0, finalPv = [], finalRootScores = [];
+      let totalNodes = 0;
+      for (let d = 1; d <= maxDepth; d++) {
+        ctx.nodes = 0; ctx.timeUp = false;
+        ctx.killer.fill(0);
+        ctx.pvLen.fill(0);
+        let alpha = -INF;
+        let localBest = 0, localScore = -INF, rootScores = [], aborted = false;
+        for (let i = 0; i < ordered.length; i++) {
+          const m = ordered[i];
+          this.make(m);
+          let s;
+          if (i === 0) s = -this.negamax(d - 1, -INF, -alpha, 1, ctx);
+          else {
+            s = -this.negamax(d - 1, -alpha - 1, -alpha, 1, ctx);
+            if (s > alpha) s = -this.negamax(d - 1, -INF, -alpha, 1, ctx);
+          }
+          this.unmake(m);
+          if (ctx.timeUp) { aborted = true; break; }
+          rootScores.push({ move: m, score: s });
+          if (s > localScore) { localScore = s; localBest = m; if (s > alpha) alpha = s; }
+        }
+        totalNodes += ctx.nodes;
+        if (aborted) break;
+        completed = d; bestMove = localBest; bestScore = localScore;
+        finalRootScores = rootScores;
+        finalPv = this.pvFromTT(bestMove, 20);
+        const idx = ordered.indexOf(bestMove);
+        if (idx > 0) { ordered.splice(idx, 1); ordered.unshift(bestMove); }
+        const elapsed = Math.max(1, Date.now() - t0);
+        const info = {
+          depth: d, score: bestScore, mateIn: this.mateInOf(bestScore), nodes: totalNodes,
+          timeMs: elapsed, nps: Math.round(totalNodes / elapsed * 1000),
+          pv: finalPv.map((x) => this.moveToUci(x))
+        };
+        if (onInfo) onInfo(info);
+        if (Math.abs(bestScore) > MATE - 1000) break;
+        if (timeMs > 0 && Date.now() - t0 > timeMs) break;
+      }
+      const elapsed = Math.max(1, Date.now() - t0);
+      return {
+        bestMove, bestUci: this.moveToUci(bestMove), bestSan: this.san(bestMove), score: bestScore,
+        mateIn: this.mateInOf(bestScore), depth: completed, nodes: totalNodes,
+        nps: Math.round(totalNodes / elapsed * 1000), timeMs: elapsed,
+        pv: finalPv.map((x) => this.moveToUci(x)), legal: rootCount, rootScores: finalRootScores,
+        mated: false, stalemate: false
+      };
+    }
+  }
+
+  /* ---------------- convenience wrappers ---------------- */
+  function parseFen(fen) { return new Position(fen); }
+  function startpos() { return new Position(START_FEN); }
+  function perftFen(fen, depth) { return new Position(fen).perft(depth); }
+  function searchDepth(fen, depth, priorKeys) {
+    const pos = new Position(fen);
+    if (priorKeys) pos.setPrior(priorKeys);
+    return pos.searchBest({ maxDepth: depth, timeMs: 0 });
+  }
+  function moveToSan(fen, uci) { const p = new Position(fen); const m = p.uciToMove(uci); return m ? p.san(m) : null; }
+  function uciToSan(fen, uci) { return moveToSan(fen, uci); }
+  function keyOf(fen) { const p = new Position(fen); return [p.h1, p.h2]; }
+  function pvSan(fen, pv) {
+    const p = new Position(fen);
+    const out = [];
+    for (let i = 0; i < pv.length; i++) {
+      const m = p.uciToMove(pv[i]);
+      if (!m) break;
+      out.push(p.san(m));
+      p.make(m);
+    }
+    return out;
+  }
+  function perftSuiteRun(id, depth, onDepth) {
+    const e = PERFT_SUITE.find((x) => x.id === id);
+    if (!e) throw new Error("unknown perft preset " + id);
+    const pos = new Position(e.fen);
+    const rows = [];
+    for (let d = 1; d <= Math.min(depth, e.expected.length); d++) {
+      const t0 = Date.now();
+      const got = pos.perft(d);
+      const row = { depth: d, got, expected: e.expected[d - 1], ok: got === e.expected[d - 1], ms: Date.now() - t0 };
+      rows.push(row);
+      if (onDepth) onDepth(row);
+    }
+    return rows;
+  }
+
+  const PERFT_SUITE = [
+    { id: "start", name: "Initial position", fen: START_FEN, expected: [20, 400, 8902, 197281, 4865609], maxDepth: 5 },
+    { id: "kiwipete", name: "Kiwipete", fen: "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", expected: [48, 2039, 97862, 4085603], maxDepth: 4 },
+    { id: "pos3", name: "Endgame (position 3)", fen: "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", expected: [14, 191, 2812, 43238, 674624], maxDepth: 5 },
+    { id: "pos4", name: "Promotions (position 4)", fen: "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", expected: [6, 264, 9467, 422333, 15833292], maxDepth: 4 },
+    { id: "pos5", name: "Position 5", fen: "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8", expected: [44, 1486, 62379, 2103487], maxDepth: 4 },
+    { id: "pos6", name: "Position 6", fen: "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10", expected: [46, 2079, 89890, 3894594], maxDepth: 4 }
+  ];
+
+  return {
+    WHITE, BLACK, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING,
+    F_QUIET, F_DOUBLE, F_KCASTLE, F_QCASTLE, F_CAPTURE, F_EP,
+    MATE, INF, MAXPLY, START_FEN, PERFT_SUITE,
+    Position, parseFen, startpos, perftFen, searchDepth, moveToSan, uciToSan, keyOf, pvSan,
+    perftSuiteRun, clearTT, sqName, nameSq, mkMove, mFrom, mTo, mPromo, mFlag
+  };
+}
+/* Vendored verbatim from ~/projects/perft (MIT, nwfella) — the perft-verified
+   move generator (0x88 mailbox, make/unmake legality filter, SAN, FEN, alpha-beta
+   search). The only edit is the binding name on the next line, so the two
+   factories cannot collide in one scope. scripts/verify_app.js re-runs published
+   perft counts against this copy, so a silent edit here fails the gate. */
+const ChessCore = PerftCoreFactory();
+
+/* EVEN UP — game logic core. Pure functions over the vendored perft engine.
+   No DOM, no network, no timers, no Math.random: everything below is what the
+   tier-1 gate can lift out of index.html and prove in Node. */
+function EvenCoreFactory(CH) {
+  "use strict";
+
+  const WHITE = 0, BLACK = 1;
+  const FILES = "abcdefgh";
+  const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const TYPE_NAME = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+  const ORDER = ["q", "r", "b", "n", "p"];
+
+  /* Standard army: square name -> piece letter, for both colours. */
+  const INITIAL = (function () {
+    const m = {};
+    const back = "RNBQKBNR";
+    for (let f = 0; f < 8; f++) {
+      m[FILES[f] + "1"] = back[f];
+      m[FILES[f] + "2"] = "P";
+      m[FILES[f] + "7"] = "p";
+      m[FILES[f] + "8"] = back[f].toLowerCase();
+    }
+    return m;
+  })();
+
+  /* Squares of each colour's army, by type, in the order a preset gives them up. */
+  const ARMY = (function () {
+    const out = { w: {}, b: {} };
+    Object.keys(INITIAL).forEach(function (name) {
+      const ch = INITIAL[name];
+      const side = ch === ch.toLowerCase() ? "b" : "w";
+      const t = ch.toLowerCase();
+      (out[side][t] = out[side][t] || []).push(name);
+    });
+    // pawns: take from the middle first so the outer files keep their shape
+    ["w", "b"].forEach(function (s) {
+      const p = out[s].p;
+      if (p) out[s].p = ["e", "d", "c", "f", "b", "g", "a", "h"].map(function (f) { return f + p[0][1]; });
+    });
+    return out;
+  })();
+
+  /* ---------------- modest helpers ---------------- */
+  function other(side) { return side === "w" ? "b" : "w"; }
+  function colorOf(ch) { return ch === ch.toLowerCase() ? "b" : "w"; }
+  function placeSq(name) {
+    return ((String(name).charCodeAt(1) - 49) << 4) | (String(name).charCodeAt(0) - 97);
+  }
+  function pchar(p) { const t = "pnbrqk"[(p & 7) - 1]; return (p >> 3) === WHITE ? t.toUpperCase() : t; }
+  function cleanName(x) {
+    if (typeof x !== "string") return "";
+    return x.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 22);
+  }
+
+  /* ---------------- handicap: build a start position ---------------- */
+  /* removed: array of square names to leave empty. Kings are never removed —
+     a position without a king is not chess (and the engine rightly rejects it). */
+  function buildFen(removed) {
+    const rm = new Set();
+    (removed || []).forEach(function (s) {
+      if (typeof s === "string" && INITIAL[s] && INITIAL[s].toLowerCase() !== "k") rm.add(s);
+    });
+    let board = "";
+    for (let rank = 8; rank >= 1; rank--) {
+      let empty = 0;
+      for (let f = 0; f < 8; f++) {
+        const name = FILES[f] + rank;
+        const ch = rm.has(name) ? "" : INITIAL[name];
+        if (ch) { if (empty) { board += empty; empty = 0; } board += ch; }
+        else empty++;
+      }
+      if (empty) board += empty;
+      if (rank > 1) board += "/";
+    }
+    const has = function (n, ch) { return INITIAL[n] === ch && !rm.has(n); };
+    let cast = "";
+    if (has("e1", "K") && has("h1", "R")) cast += "K";
+    if (has("e1", "K") && has("a1", "R")) cast += "Q";
+    if (has("e8", "k") && has("h8", "r")) cast += "k";
+    if (has("e8", "k") && has("a8", "r")) cast += "q";
+    return board + " w " + (cast || "-") + " - 0 1";
+  }
+
+  /* Parse the placement field of a FEN into square -> letter. null if malformed. */
+  function placementMap(fen) {
+    const rows = String(fen || "").split(" ")[0].split("/");
+    if (rows.length !== 8) return null;
+    const m = {};
+    for (let i = 0; i < 8; i++) {
+      const rank = 8 - i;
+      let f = 0;
+      for (let k = 0; k < rows[i].length; k++) {
+        const ch = rows[i][k];
+        if (ch >= "1" && ch <= "8") f += +ch;
+        else if (FILES.indexOf(ch) >= 0 || "KQRBNPkqrbnp".indexOf(ch) >= 0) {
+          if (f > 7) return null;
+          m[FILES[f] + rank] = ch;
+          f++;
+        } else return null;
+      }
+      if (f !== 8) return null;
+    }
+    return m;
+  }
+
+  /* Which pieces of the standard army are missing from this position. */
+  function removedFromFen(fen) {
+    const cur = placementMap(fen);
+    const out = { w: [], b: [] };
+    if (!cur) return out;
+    Object.keys(INITIAL).forEach(function (name) {
+      const std = INITIAL[name];
+      if (cur[name] === std) return;
+      out[colorOf(std)].push(std.toLowerCase());
+    });
+    out.w.sort(function (a, b) { return ORDER.indexOf(a) - ORDER.indexOf(b); });
+    out.b.sort(function (a, b) { return ORDER.indexOf(a) - ORDER.indexOf(b); });
+    return out;
+  }
+
+  function points(list) {
+    let n = 0;
+    (list || []).forEach(function (t) { n += VALUE[t] || 0; });
+    return n;
+  }
+
+  function materialOf(fen) {
+    const cur = placementMap(fen) || {};
+    let w = 0, b = 0;
+    Object.keys(cur).forEach(function (name) {
+      const ch = cur[name];
+      const v = VALUE[ch.toLowerCase()] || 0;
+      if (colorOf(ch) === "w") w += v; else b += v;
+    });
+    return { w: w, b: b, diff: w - b };
+  }
+
+  /* ---------------- the shared game state ---------------- */
+  /* One object travels everywhere: link hash, relay message, localStorage.
+     { fen, mv[], wn, bn, host, hostId, gen, res } */
+  function newState(o) {
+    const s = Object.assign({ fen: CH.START_FEN, mv: [], wn: "White", bn: "Black", host: "w", hostId: "", gen: 1, res: "" }, o || {});
+    return normalizeState(s);
+  }
+
+  function normalizeState(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const st = {
+      v: 1,
+      fen: typeof raw.fen === "string" ? raw.fen.trim() : "",
+      mv: Array.isArray(raw.mv)
+        ? raw.mv.filter(function (x) { return typeof x === "string" && /^[a-h][1-8][a-h][1-8][nbrq]?$/.test(x); }).slice(0, 800)
+        : [],
+      wn: cleanName(raw.wn) || "White",
+      bn: cleanName(raw.bn) || "Black",
+      host: raw.host === "b" ? "b" : "w",
+      hostId: typeof raw.hostId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(raw.hostId) ? raw.hostId : "",
+      gen: Math.max(1, Math.min(9999, Math.floor(+raw.gen || 1))),
+      res: raw.res === "w" || raw.res === "b" ? raw.res : ""
+    };
+    try { new CH.Position(st.fen); } catch (e) { return null; }
+    return st;
+  }
+
+  /* ---------------- replay: moves -> position + SAN ---------------- */
+  function replay(state) {
+    const out = { pos: null, sans: [], error: null, plies: 0, truncatedAt: -1 };
+    if (!state || typeof state !== "object" || typeof state.fen !== "string" || !state.fen.trim()) {
+      out.error = "the starting position could not be read";
+      return out;
+    }
+    let pos;
+    try { pos = new CH.Position(state.fen); }
+    catch (e) { out.error = "the starting position could not be read: " + ((e && e.message) || e); return out; }
+    const mv = (state && state.mv) || [];
+    for (let i = 0; i < mv.length; i++) {
+      let m = 0;
+      try { m = pos.uciToMove(mv[i]); } catch (e) { m = 0; }
+      if (!m) { out.error = "move " + (i + 1) + " (" + mv[i] + ") is not legal here"; out.truncatedAt = i; break; }
+      out.sans.push(pos.san(m));
+      pos.make(m);
+      out.plies++;
+    }
+    out.pos = pos;
+    return out;
+  }
+
+  /* The result of a game, independent of any wording. */
+  function statusOf(rep, state) {
+    if (!rep || !rep.pos) return { kind: "broken" };
+    const st = state || {};
+    const pos = rep.pos;
+    if (st.res === "w" || st.res === "b") return { kind: "resign", winner: other(st.res), loser: st.res };
+    let legal = 0;
+    try { legal = pos.legalMoves().length; } catch (e) { return { kind: "broken" }; }
+    if (!legal) {
+      if (pos.inCheck()) return { kind: "checkmate", winner: other(pos.side === WHITE ? "w" : "b") };
+      return { kind: "stalemate" };
+    }
+    if (pos.half >= 100) return { kind: "draw", why: "fifty-move rule" };
+    if (pos.repCount() >= 3) return { kind: "draw", why: "threefold repetition" };
+    if (pos.insufficientMaterial()) return { kind: "draw", why: "not enough material to mate" };
+    return { kind: "play", turn: pos.side === WHITE ? "w" : "b", check: pos.inCheck() };
+  }
+
+  /* ---------------- the single view model every panel renders from ---------------- */
+  function view(state) {
+    const s = state && typeof state === "object" ? state : { fen: "", mv: [] };
+    const rep = replay(s);
+    const out = {
+      ok: false, state: state, fen: "", side: "w", pieces: {}, bySq: {}, legal: [],
+      sans: [], rows: [], last: null, checkSq: -1, status: { kind: "broken" },
+      material: { w: 0, b: 0, diff: 0 }, handicap: { w: [], b: [] },
+      error: rep.error, truncatedAt: rep.truncatedAt, plies: rep.plies
+    };
+    out.material = materialOf(s.fen);
+    out.handicap = removedFromFen(s.fen);
+    if (!rep.pos) { out.status = { kind: "broken" }; return out; }
+    const pos = rep.pos;
+    out.ok = true;
+    out.fen = pos.fen();
+    out.side = pos.side === WHITE ? "w" : "b";
+    for (let sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) continue;
+      const p = pos.b[sq];
+      if (!p) continue;
+      const ch = pchar(p);
+      out.pieces[sq] = ch;
+      out.bySq[ch + "@" + sq] = true;
+    }
+    let legal = [];
+    try { legal = pos.legalMoves(); } catch (e) { legal = []; }
+    out.legal = legal.map(function (m) {
+      return {
+        from: m & 127, to: (m >> 7) & 127, promo: (m >> 14) & 7, flag: (m >> 17) & 7,
+        uci: pos.moveToUci(m)
+      };
+    });
+    out.sans = rep.sans.slice();
+    for (let i = 0; i < rep.sans.length; i += 2) {
+      out.rows.push({ n: (i >> 1) + 1, w: rep.sans[i], b: rep.sans[i + 1] || "" });
+    }
+    const mv = s.mv || [];
+    if (mv.length) {
+      const u = mv[mv.length - 1];
+      out.last = { from: CH.nameSq(u.slice(0, 2)), to: CH.nameSq(u.slice(2, 4)) };
+    }
+    out.status = statusOf(rep, s);
+    if ((out.status.kind === "play" && out.status.check) || out.status.kind === "checkmate") {
+      out.checkSq = pos.kingSq[pos.side];
+    }
+    out.material = materialOf(out.fen);
+    return out;
+  }
+
+  /* ---------------- state <-> link ---------------- */
+  function b64u(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function ub64u(str) {
+    if (typeof str !== "string" || !/^[A-Za-z0-9_-]{1,4096}$/.test(str)) throw new Error("bad base64url");
+    let s = str.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /* Compact, URL-safe, lossless. Fields are pipe separated; only the two names
+     are percent-escaped (they are the only free text). */
+  function encodeState(s) {
+    const payload = [
+      s.fen, (s.mv || []).join(","), encodeURIComponent(s.wn || ""), encodeURIComponent(s.bn || ""),
+      s.host === "b" ? "b" : "w", String(s.gen || 1), s.res || "", s.hostId || ""
+    ].join("|");
+    return b64u(new TextEncoder().encode(payload));
+  }
+
+  function decodeState(str) {
+    let txt;
+    try { txt = new TextDecoder().decode(ub64u(str)); } catch (e) { return null; }
+    const f = txt.split("|");
+    if (f.length < 7) return null;
+    let wn = "", bn = "";
+    try { wn = decodeURIComponent(f[2]); bn = decodeURIComponent(f[3]); } catch (e) { return null; }
+    return normalizeState({
+      fen: f[0], mv: f[1] ? f[1].split(",") : [], wn: wn, bn: bn,
+      host: f[4], gen: +f[5], res: f[6], hostId: f[7] || ""
+    });
+  }
+
+  /* ---------------- convergence rule for two copies of one game ---------------- */
+  /* Progress is a single number: newer game generation, then more moves, then a
+     resignation. Equal progress with different content (two people moved at once)
+     is broken deterministically on the serialised state, so both ends pick the
+     same winner without talking to each other. */
+  function progress(s) {
+    return (s.gen || 1) * 1e7 + (s.mv ? s.mv.length : 0) * 10 + (s.res ? 1 : 0);
+  }
+  function compareStates(a, b) {
+    const d = progress(a) - progress(b);
+    if (d) return d < 0 ? -1 : 1;
+    const ja = JSON.stringify(a), jb = JSON.stringify(b);
+    return ja === jb ? 0 : (ja < jb ? -1 : 1);
+  }
+  function merge(local, remote) {
+    const adopted = compareStates(remote, local) > 0;
+    return { state: adopted ? remote : local, adopted: adopted };
+  }
+
+  /* ---------------- presets and random handicaps ---------------- */
+  const PRESETS = [
+    { id: "even", label: "Even armies", take: [] },
+    { id: "queen", label: "No queen", take: ["q"] },
+    { id: "rooks", label: "No rooks", take: ["r", "r"] },
+    { id: "qrooks", label: "No queen or rooks", take: ["q", "r", "r"] },
+    { id: "qrb", label: "No queen, rook or bishop", take: ["q", "r", "b"] }
+  ];
+
+  /* Squares removed for a preset applied to one side. */
+  function presetRemoval(side, take) {
+    const out = [];
+    (take || []).forEach(function (type) {
+      const pool = ARMY[side][type] || [];
+      // the nth of a type: count how many of this type are already in out
+      const used = out.filter(function (n) { return INITIAL[n] === (side === "w" ? type.toUpperCase() : type); }).length;
+      if (pool[used]) out.push(pool[used]);
+    });
+    return out;
+  }
+
+  return {
+    WHITE, BLACK, VALUE, TYPE_NAME, INITIAL, ARMY, ORDER, PRESETS,
+    other, colorOf, placeSq, cleanName, points,
+    buildFen, placementMap, removedFromFen, materialOf,
+    newState, normalizeState, replay, statusOf, view,
+    encodeState, decodeState, compareStates, merge, progress, presetRemoval
+  };
+}
+const Core = EvenCoreFactory(ChessCore);
+/* CORE-END */
+</script>
+<script>
+/* EVEN UP — DOM layer. One state object, one view model, every panel rendered
+   from it in one direction, so the board, the score and the move list cannot
+   disagree. The relay is a hand-rolled MQTT 3.1.1 client over WebSocket. */
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const GLYPH = { p: "\u265F", n: "\u265E", b: "\u265D", r: "\u265C", q: "\u265B", k: "\u265A" };
+  const TYPE_NAME = Core.TYPE_NAME;
+  const FILES = "abcdefgh";
+  const LS_GAME = "evenup.v1";
+  const LS_THEME = "evenup.theme";
+  const SS_CID = "evenup.cid";
+  const TOPIC_PREFIX = "evenup/g/";
+  const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const THEMES = {
+    midnight: { name: "Midnight", meta: "#0d1015" },
+    day: { name: "Daylight", meta: "#f3efe4" },
+    amber: { name: "Amber \u00b7 low blue", meta: "#120d06" },
+    slate: { name: "Slate blue", meta: "#0b1220" },
+    contrast: { name: "High contrast", meta: "#000000" }
+  };
+  /* Three independent public brokers, tried in order. Nothing here is ours:
+     any of them only relays the JSON that both pages publish. */
+  const BROKERS = [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt",
+    "wss://test.mosquitto.org:8081/mqtt"
+  ];
+
+  const S = {
+    phase: "setup",        // "setup" | "play"
+    removed: [],           // square names taken off the standard army
+    side: "w",             // "my side" while setting up
+    wn: "", bn: "",        // raw name inputs (defaults applied in state)
+    presetId: "even",
+    state: null, view: null,
+    mode: "local", room: null,
+    flip: false,
+    sel: -1, targets: [], promo: null, hint: null,
+    conn: "off", thinking: false, confirmResign: false, waiting: false
+  };
+
+  /* ---------------- small helpers ---------------- */
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;";
+    });
+  }
+  function sqName(sq) { return FILES[sq & 7] + (1 + (sq >> 4)); }
+  function randId(n) {
+    const a = new Uint8Array(n);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+    else for (let i = 0; i < n; i++) a[i] = (Math.random() * 256) | 0;
+    let s = "";
+    for (let i = 0; i < n; i++) s += CODE_ALPHABET[a[i] % CODE_ALPHABET.length];
+    return s;
+  }
+  let _cid = "";
+  function clientId() {
+    if (_cid) return _cid;
+    let v = "";
+    try { v = sessionStorage.getItem(SS_CID) || ""; } catch (e) {}
+    if (!/^[A-Za-z0-9_-]{6,40}$/.test(v)) {
+      v = "p" + randId(12);
+      try { sessionStorage.setItem(SS_CID, v); } catch (e) {}
+    }
+    _cid = v;
+    return v;
+  }
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2800);
+  }
+
+  /* ---------------- theme ---------------- */
+  function loadTheme() {
+    let t = "midnight";
+    try { t = localStorage.getItem(LS_THEME) || "midnight"; } catch (e) {}
+    return THEMES[t] ? t : "midnight";
+  }
+  function applyTheme(id) {
+    if (!THEMES[id]) id = "midnight";
+    document.documentElement.setAttribute("data-theme", id);
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", THEMES[id].meta);
+    try { localStorage.setItem(LS_THEME, id); } catch (e) {}
+    const sel = $("selTheme");
+    if (sel && sel.value !== id) sel.value = id;
+  }
+
+  /* ---------------- who is who ---------------- */
+  function nameOf(side) {
+    if (S.state) return side === "w" ? S.state.wn : S.state.bn;
+    return side === "w" ? "White" : "Black";
+  }
+  function meSide() {
+    if (S.mode !== "remote" || !S.state) return null;
+    if (S.state.hostId && S.state.hostId === clientId()) return S.state.host;
+    return Core.other(S.state.host);
+  }
+  function bottomSide() {
+    if (S.phase === "setup") return S.flip ? Core.other(S.side) : S.side;
+    const me = meSide();
+    if (me) return S.flip ? Core.other(me) : me;
+    return S.flip ? "b" : "w";
+  }
+  function canMove() {
+    if (S.waiting || !S.view || !S.view.ok) return false;
+    if (S.view.status.kind !== "play") return false;
+    if (S.mode === "remote") return meSide() === S.view.status.turn;
+    return true;
+  }
+
+  /* ---------------- setup: handicap over the standard army ---------------- */
+  function rebuildSetup() {
+    S.state = Core.newState({
+      fen: Core.buildFen(S.removed), wn: S.wn, bn: S.bn,
+      host: S.side, hostId: "", gen: 1
+    });
+    S.view = Core.view(S.state);
+  }
+  function removedSquares(fen) {
+    const cur = Core.placementMap(fen) || {};
+    const out = [];
+    Object.keys(Core.INITIAL).forEach(function (n) {
+      if (cur[n] !== Core.INITIAL[n] && Core.INITIAL[n].toLowerCase() !== "k") out.push(n);
+    });
+    return out;
+  }
+  function setupClick(sq) {
+    const name = sqName(sq);
+    const ch = Core.INITIAL[name];
+    if (!ch) { toast("Pieces start on the first two ranks."); return; }
+    if (ch.toLowerCase() === "k") { toast("Kings stay — take anything else."); return; }
+    if (S.removed.indexOf(name) >= 0) S.removed = S.removed.filter(function (n) { return n !== name; });
+    else S.removed = S.removed.concat([name]);
+    S.removed.sort();
+    S.presetId = "";
+    rebuildSetup();
+    save();
+    render();
+  }
+  function setSide(side) {
+    S.side = side === "b" ? "b" : "w";
+    S.flip = false;
+    if (S.phase === "setup") rebuildSetup();
+    render();
+    save();
+  }
+  function applyPreset(id) {
+    const p = Core.PRESETS.filter(function (x) { return x.id === id; })[0];
+    if (!p || S.phase !== "setup") return;
+    const other = Core.other(S.side);
+    const keep = S.removed.filter(function (n) { return Core.colorOf(Core.INITIAL[n]) === other; });
+    S.removed = keep.concat(Core.presetRemoval(S.side, p.take)).sort();
+    S.presetId = p.id;
+    rebuildSetup();
+    save();
+    render();
+  }
+  function randomHandicap() {
+    if (S.phase !== "setup") return;
+    const pool = (Core.ARMY[S.side].q || []).concat(Core.ARMY[S.side].r, Core.ARMY[S.side].b, Core.ARMY[S.side].n);
+    const other = Core.other(S.side);
+    const keep = S.removed.filter(function (n) { return Core.colorOf(Core.INITIAL[n]) === other; });
+    const n = 1 + Math.floor(Math.random() * 3);
+    const picked = [];
+    for (let i = 0; i < n && pool.length; i++) {
+      const k = Math.floor(Math.random() * pool.length);
+      picked.push(pool.splice(k, 1)[0]);
+    }
+    S.removed = keep.concat(picked).sort();
+    S.presetId = "random";
+    rebuildSetup();
+    save();
+    render();
+  }
+  function setNames(w, b) {
+    S.wn = String(w == null ? "" : w).slice(0, 22);
+    S.bn = String(b == null ? "" : b).slice(0, 22);
+    if (S.phase === "setup") rebuildSetup();
+    render();
+    save();
+  }
+
+  /* ---------------- one-way render ---------------- */
+  function handicapParts(list) {
+    const count = {};
+    (list || []).forEach(function (t) { count[t] = (count[t] || 0) + 1; });
+    const bits = Core.ORDER.filter(function (t) { return count[t]; }).map(function (t) {
+      const n = count[t];
+      const nm = TYPE_NAME[t] + "s";
+      if (n === 1) return "a " + TYPE_NAME[t];
+      if (n === 2 && (t === "r" || t === "b" || t === "n")) return "both " + nm;
+      return n + " " + nm;
+    });
+    if (bits.length <= 1) return bits.join("");
+    return bits.slice(0, -1).join(", ") + " and " + bits[bits.length - 1];
+  }
+
+  function render() {
+    const inSetup = S.phase === "setup";
+    $("cardSetup").hidden = !inSetup;
+    $("cardGame").hidden = inSetup;
+    $("playControls").hidden = inSetup;
+    $("cardInvite").hidden = !(S.mode === "remote" && !inSetup);
+    $("promoBar").hidden = !S.promo;
+    $("resignConfirm").hidden = !S.confirmResign;
+    renderBoard();
+    renderStatus();
+    renderScore();
+    renderMoves();
+    renderSetup();
+    renderInvite();
+  }
+
+  function renderBoard() {
+    const v = S.view;
+    const bottom = bottomSide();
+    const flip = bottom === "b";
+    const board = $("board");
+    const active = document.activeElement;
+    const focusSq = active && active.dataset && active.dataset.sq ? +active.dataset.sq : -1;
+    const taken = {};
+    if (S.phase === "setup") S.removed.forEach(function (n) { taken[n] = true; });
+    let html = "";
+    for (let row = 0; row < 8; row++) {
+      const rank = flip ? row : 7 - row;
+      for (let col = 0; col < 8; col++) {
+        const file = flip ? 7 - col : col;
+        const sq = (rank << 4) | file;
+        const name = FILES[file] + (rank + 1);
+        const cls = ["sq", ((rank + file) & 1) ? "lt" : "dk"];
+        if (S.sel === sq) cls.push("sel");
+        if (v && v.last && (v.last.from === sq || v.last.to === sq)) cls.push("last");
+        if (S.targets.indexOf(sq) >= 0) cls.push(v && v.pieces[sq] ? "cap" : "target");
+        if (v && v.checkSq === sq) cls.push("chk");
+        if (S.hint && (S.hint.from === sq || S.hint.to === sq)) cls.push("hint");
+        let inner = "";
+        if (row === 7) inner += '<span class="cf">' + FILES[file] + "</span>";
+        if (col === 0) inner += '<span class="cr">' + (rank + 1) + "</span>";
+        const ch = v && v.pieces ? v.pieces[sq] : "";
+        let label = name;
+        if (ch) {
+          inner += '<span class="piece ' + Core.colorOf(ch) + '">' + GLYPH[ch.toLowerCase()] + "</span>";
+          label = name + " " + (Core.colorOf(ch) === "w" ? "white " : "black ") + TYPE_NAME[ch.toLowerCase()];
+        } else if (taken[name]) {
+          const oc = Core.INITIAL[name];
+          inner += '<span class="piece ghost ' + Core.colorOf(oc) + '">' + GLYPH[oc.toLowerCase()] + "</span>";
+          label = name + " — " + TYPE_NAME[oc.toLowerCase()] + " taken off";
+        }
+        html += '<button class="' + cls.join(" ") + '" data-sq="' + sq + '" type="button" aria-label="' + label + '">' + inner + "</button>";
+      }
+    }
+    board.innerHTML = html;
+    const live = S.phase === "setup" || (!!v && v.ok && v.status.kind === "play" && canMove() && !S.promo && !S.waiting);
+    board.classList.toggle("lock", !live);
+    board.classList.toggle("waiting", !!S.waiting);
+    if (focusSq >= 0) {
+      const el = board.querySelector('.sq[data-sq="' + focusSq + '"]');
+      if (el && el.focus) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+    }
+  }
+
+  function subtitle() {
+    const parts = [];
+    if (S.mode === "remote") {
+      const me = meSide();
+      parts.push("Across two houses" + (me ? " · you are " + nameOf(me) : ""));
+    } else {
+      parts.push("One device");
+    }
+    const v = S.view;
+    if (v && v.ok) {
+      const h = [];
+      if (v.handicap.w.length) h.push(nameOf("w") + " down " + handicapParts(v.handicap.w));
+      if (v.handicap.b.length) h.push(nameOf("b") + " down " + handicapParts(v.handicap.b));
+      if (h.length) parts.push(h.join(", "));
+    }
+    return parts.join(" · ");
+  }
+
+  function renderStatus() {
+    const v = S.view;
+    const st = v ? v.status : { kind: "broken" };
+    let main = "Set the handicap", sub = "Take pieces off, then start a game.";
+    if (S.phase === "play") {
+      if (S.waiting) {
+        main = "Joining the room…";
+        sub = "Waiting for the other player's position to arrive.";
+      } else if (st.kind === "broken") {
+        main = "Position unreadable";
+        sub = (v && v.error) || "";
+      } else if (st.kind === "resign") {
+        main = nameOf(st.loser) + " resigned";
+        sub = nameOf(st.winner) + " wins";
+      } else if (st.kind === "checkmate") {
+        main = "Checkmate — " + nameOf(st.winner) + " wins";
+        sub = "Tap Rematch for a new game with the sides swapped.";
+      } else if (st.kind === "stalemate") {
+        main = "Stalemate — a draw";
+        sub = "No legal move, and no check.";
+      } else if (st.kind === "draw") {
+        main = "Draw — " + st.why;
+        sub = "Tap Rematch for a new game.";
+      } else {
+        const mine = S.mode === "remote" && meSide() === st.turn;
+        main = mine ? "Your move" : nameOf(st.turn) + " to move";
+        if (st.check) main = "Check — " + main.toLowerCase();
+        sub = subtitle();
+      }
+    } else if (S.removed.length) {
+      sub = "Taken off: " + S.removed.length + (S.removed.length === 1 ? " piece" : " pieces") + ".";
+    }
+    $("status").textContent = main;
+    $("statusSub").textContent = sub;
+  }
+
+  function renderScore() {
+    const v = S.view;
+    $("nameW").textContent = nameOf("w");
+    $("nameB").textContent = nameOf("b");
+    $("matW").textContent = String(v ? v.material.w : 0);
+    $("matB").textContent = String(v ? v.material.b : 0);
+    const turn = v && v.status.kind === "play" ? v.status.turn : null;
+    $("scoreW").classList.toggle("turn", turn === "w");
+    $("scoreB").classList.toggle("turn", turn === "b");
+    let line = "";
+    if (v && v.ok) {
+      const bits = [];
+      if (v.handicap.w.length) bits.push(nameOf("w") + " starts without " + handicapParts(v.handicap.w));
+      if (v.handicap.b.length) bits.push(nameOf("b") + " starts without " + handicapParts(v.handicap.b));
+      line = bits.length ? bits.join("; ") : "Even armies";
+      const d = v.material.w - v.material.b;
+      if (d > 0) line += " — " + nameOf("w") + " up " + d + " points";
+      else if (d < 0) line += " — " + nameOf("b") + " up " + (-d) + " points";
+    }
+    $("handicapLine").textContent = line;
+    const st = v ? v.status.kind : "";
+    $("btnResign").disabled = !(S.phase === "play" && st === "play" && !S.waiting);
+    $("btnHint").disabled = !(S.phase === "play" && st === "play" && !S.waiting) || S.thinking;
+    $("btnHint").textContent = S.thinking ? "Thinking…" : "Hint";
+  }
+
+  function renderMoves() {
+    const v = S.view;
+    const list = $("moveList");
+    if (!v || !v.rows.length) {
+      list.innerHTML = '<li class="empty">No moves yet.</li>';
+      return;
+    }
+    const lastN = v.rows.length;
+    let html = "";
+    for (let i = 0; i < v.rows.length; i++) {
+      const r = v.rows[i];
+      const cw = (r.n === lastN && !r.b) ? " cur" : "";
+      const cb = (r.n === lastN && r.b) ? " cur" : "";
+      html += '<li><span class="mn">' + r.n + '.</span><span class="mv' + cw + '">' + esc(r.w) +
+        '</span><span class="mv' + cb + '">' + esc(r.b || "") + "</span></li>";
+    }
+    list.innerHTML = html;
+    const sc = $("moveScroll");
+    sc.scrollTop = sc.scrollHeight;
+  }
+
+  function renderSetup() {
+    if (S.phase !== "setup") return;
+    $("segWhite").setAttribute("aria-pressed", S.side === "w" ? "true" : "false");
+    $("segBlack").setAttribute("aria-pressed", S.side === "b" ? "true" : "false");
+    if ($("inNameW").value !== S.wn) $("inNameW").value = S.wn;
+    if ($("inNameB").value !== S.bn) $("inNameB").value = S.bn;
+    const chips = $("presetRow").querySelectorAll("[data-preset]");
+    for (let i = 0; i < chips.length; i++) {
+      chips[i].setAttribute("aria-pressed", chips[i].dataset.preset === S.presetId ? "true" : "false");
+    }
+    let rl = "";
+    const rem = S.removed.filter(function (n) { return Core.INITIAL[n]; });
+    if (!rem.length) rl = "Nothing taken off yet — both sides have a full army.";
+    else {
+      ["w", "b"].forEach(function (side) {
+        const sqs = rem.filter(function (n) { return Core.colorOf(Core.INITIAL[n]) === side; });
+        if (!sqs.length) return;
+        const glyphs = sqs.map(function (n) {
+          return '<span class="g piece ' + side + '" style="font-size:17px">' + GLYPH[Core.INITIAL[n].toLowerCase()] + "</span>";
+        }).join(" ");
+        const pts = Core.points(sqs.map(function (n) { return Core.INITIAL[n].toLowerCase(); }));
+        rl += "<span><b>" + esc(nameOf(side)) + "</b> " + glyphs + " &minus;" + pts + "</span>";
+      });
+    }
+    $("removedList").innerHTML = rl;
+    const v = S.view;
+    let ml = "";
+    if (v) {
+      const d = v.material.w - v.material.b;
+      ml = nameOf("w") + " " + v.material.w + " · " + nameOf("b") + " " + v.material.b;
+      if (d > 0) ml += "  →  " + nameOf("b") + " down " + d;
+      else if (d < 0) ml += "  →  " + nameOf("w") + " down " + (-d);
+      else ml += "  →  level";
+    }
+    $("matLine").textContent = ml;
+  }
+
+  function renderInvite() {
+    if (S.mode !== "remote" || S.phase !== "play" || !S.room) return;
+    const url = inviteUrl();
+    if ($("inviteLink").value !== url) $("inviteLink").value = url;
+    const dot = $("connDot");
+    dot.setAttribute("data-state", S.conn);
+    $("connText").textContent =
+      S.conn === "live" ? "Live — moves arrive by themselves" :
+      S.conn === "connecting" ? "Connecting…" :
+      S.conn === "down" ? "Relay unreachable — send the link after your move" :
+      "Not connected";
+  }
+
+  /* ---------------- moves ---------------- */
+  function commit(next) {
+    S.state = next;
+    S.view = Core.view(next);
+    S.sel = -1; S.targets = []; S.promo = null; S.hint = null; S.confirmResign = false;
+    save();
+    syncHash();
+    render();
+    if (S.mode === "remote") publishState(120);
+  }
+  function playUci(uci) {
+    if (!S.state || S.phase !== "play") return false;
+    const next = Object.assign({}, S.state, { mv: S.state.mv.concat([uci]) });
+    if (Core.replay(next).error) { toast("That move is not legal."); return false; }
+    commit(Core.normalizeState(next));
+    return true;
+  }
+  function select(sq) {
+    S.sel = sq;
+    S.targets = [];
+    const v = S.view;
+    if (v && v.ok) {
+      v.legal.forEach(function (m) {
+        if (m.from === sq && S.targets.indexOf(m.to) < 0) S.targets.push(m.to);
+      });
+    }
+    render();
+  }
+  function onSquare(sq) {
+    if (S.phase === "setup") { setupClick(sq); return; }
+    const v = S.view;
+    if (S.waiting || !v || !v.ok) return;
+    if (v.status.kind !== "play") return;
+    const ch = v.pieces[sq];
+    if (!canMove()) {
+      if (ch && Core.colorOf(ch) === v.status.turn) toast("It is " + nameOf(v.status.turn) + "'s move.");
+      if (S.sel >= 0) { S.sel = -1; S.targets = []; render(); }
+      return;
+    }
+    if (S.sel === sq) { S.sel = -1; S.targets = []; render(); return; }
+    if (ch && Core.colorOf(ch) === v.side) { select(sq); return; }
+    if (S.sel >= 0) {
+      const cand = v.legal.filter(function (m) { return m.from === S.sel && m.to === sq; });
+      if (cand.length) {
+        if (cand.length > 1) { S.promo = { from: S.sel, to: sq }; render(); return; }
+        playUci(cand[0].uci);
+        return;
+      }
+    }
+    S.sel = -1; S.targets = []; render();
+  }
+  function onPromo(type) {
+    if (!S.promo) return;
+    const ch = { 5: "q", 4: "r", 3: "b", 2: "n" }[+type];
+    if (!ch) return;
+    const from = S.promo.from, to = S.promo.to;
+    S.promo = null;
+    playUci(sqName(from) + sqName(to) + ch);
+  }
+
+  /* ---------------- session: local, link, live ---------------- */
+  function playLocal() {
+    relayStop();
+    S.mode = "local"; S.room = null; S.phase = "play"; S.waiting = false;
+    S.state = Core.newState({ fen: Core.buildFen(S.removed), wn: S.wn, bn: S.bn, host: S.side, hostId: "", gen: 1 });
+    S.view = Core.view(S.state);
+    save();
+    syncHash();
+    render();
+  }
+  function playRemote() {
+    S.room = randId(6);
+    S.mode = "remote"; S.phase = "play"; S.waiting = false;
+    S.state = Core.newState({
+      fen: Core.buildFen(S.removed), wn: S.wn, bn: S.bn,
+      host: S.side, hostId: clientId(), gen: 1
+    });
+    S.view = Core.view(S.state);
+    save();
+    syncHash();
+    render();
+    relayStart();
+    publishState(0);
+  }
+  function enterSetup(keep) {
+    relayStop();
+    S.mode = "local"; S.room = null;
+    S.waiting = false; S.conn = "off";
+    S.sel = -1; S.targets = []; S.promo = null; S.hint = null; S.confirmResign = false;
+    S.flip = false;
+    if (!keep) { S.removed = []; S.presetId = "even"; }
+    S.phase = "setup";
+    rebuildSetup();
+    save();
+    syncHash();
+    render();
+  }
+  function rematch() {
+    if (!S.state) return;
+    const mySide = S.mode === "remote" ? (meSide() || S.state.host) : Core.other(S.state.host);
+    const next = Object.assign({}, S.state, {
+      gen: (S.state.gen || 1) + 1, mv: [], res: "", host: mySide, hostId: clientId()
+    });
+    commit(Core.normalizeState(next));
+  }
+  function doResign() {
+    if (!S.state || !S.view || S.view.status.kind !== "play") return;
+    const loser = S.mode === "remote" ? (meSide() || S.view.status.turn) : S.view.status.turn;
+    S.confirmResign = false;
+    commit(Core.normalizeState(Object.assign({}, S.state, { res: loser })));
+  }
+  function flip() { S.flip = !S.flip; render(); save(); }
+
+  function save() {
+    try {
+      localStorage.setItem(LS_GAME, JSON.stringify({
+        phase: S.phase, removed: S.removed, side: S.side, wn: S.wn, bn: S.bn,
+        mode: S.mode, room: S.room, state: S.state, flip: S.flip, presetId: S.presetId
+      }));
+    } catch (e) {}
+  }
+  function loadSaved() {
+    try {
+      const raw = localStorage.getItem(LS_GAME);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (!o || typeof o !== "object") return null;
+      if (!Core.normalizeState(o.state)) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function parseHash() {
+    const out = { room: null, state: null };
+    const h = String(location.hash || "").replace(/^#/, "");
+    if (!h) return out;
+    h.split("&").forEach(function (pair) {
+      const i = pair.indexOf("=");
+      const k = i < 0 ? pair : pair.slice(0, i);
+      const v = i < 0 ? "" : pair.slice(i + 1);
+      if (k === "r" && /^[A-Za-z0-9]{4,24}$/.test(v)) out.room = v.toUpperCase();
+      if (k === "s") out.state = Core.decodeState(v);
+    });
+    return out;
+  }
+  function inviteUrl() {
+    if (!S.room || !S.state) return "";
+    return location.href.split("#")[0] + "#r=" + S.room + "&s=" + Core.encodeState(S.state);
+  }
+  function syncHash() {
+    let want = "";
+    if (S.mode === "remote" && S.room && S.state) want = "#r=" + S.room + "&s=" + Core.encodeState(S.state);
+    if (want === String(location.hash || "")) return;
+    try { history.replaceState(null, "", want || (location.pathname + location.search)); }
+    catch (e) { try { if (want) location.hash = want; } catch (e2) {} }
+  }
+  function copyInvite() {
+    const url = inviteUrl();
+    if (!url) return;
+    function ok() { toast("Link copied — send it over."); }
+    function manual() {
+      const el = $("inviteLink");
+      el.focus();
+      try { el.select(); } catch (e) {}
+      toast("Copy the link from the box above.");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(ok, manual);
+    } else manual();
+  }
+
+  /* ---------------- relay: minimal MQTT 3.1.1 over WebSocket ---------------- */
+  const Mq = { ws: null, want: false, topic: "", broker: 0, fails: 0, retry: null, ping: null, pubTimer: null, outbox: null, state: "off", quiet: null, openTimer: null, heard: 0, rotations: 0 };
+
+  /* Both ends of a room must pick the same broker first, or they can sit "live"
+     on two different brokers and never hear each other. Hash the room code. */
+  function brokerIndex(room) {
+    let h = 0;
+    const s = String(room || "");
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+    return h % BROKERS.length;
+  }
+
+  function encVar(n) {
+    const o = [];
+    do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; o.push(d); } while (n > 0);
+    return o;
+  }
+  function encStr(s) {
+    const b = new TextEncoder().encode(s);
+    return [b.length >> 8, b.length & 255].concat(Array.from(b));
+  }
+  function pkt(head, body) { return new Uint8Array([head].concat(encVar(body.length), body)); }
+
+  function setConn(s) {
+    if (Mq.state === s) return;
+    Mq.state = s;
+    S.conn = s;
+    renderInvite();
+  }
+  function relayStart() {
+    Mq.want = true;
+    Mq.topic = TOPIC_PREFIX + S.room;
+    Mq.broker = brokerIndex(S.room); Mq.fails = 0; Mq.outbox = null;
+    Mq.heard = 0; Mq.rotations = 0;
+    relayConnect();
+  }
+  function relayStop() {
+    Mq.want = false;
+    clearTimeout(Mq.retry); clearTimeout(Mq.ping); clearTimeout(Mq.pubTimer);
+    clearTimeout(Mq.quiet); clearTimeout(Mq.openTimer);
+    const ws = Mq.ws;
+    Mq.ws = null; Mq.outbox = null; Mq.pubTimer = null;
+    if (ws) { try { ws.close(); } catch (e) {} }
+    Mq.state = "off"; S.conn = "off";
+    renderInvite();
+  }
+  function relayConnect() {
+    if (!Mq.want || !S.room) return;
+    clearTimeout(Mq.retry);
+    const url = BROKERS[Mq.broker % BROKERS.length];
+    let ws = null;
+    try { ws = new WebSocket(url, "mqtt"); } catch (e) { relayLost(); return; }
+    Mq.ws = ws;
+    ws.binaryType = "arraybuffer";
+    setConn("connecting");
+    /* a socket that never opens is a failure, not a state to sit in */
+    clearTimeout(Mq.openTimer);
+    Mq.openTimer = setTimeout(function () {
+      if (Mq.ws === ws && Mq.state === "connecting") { Mq.ws = null; try { ws.close(); } catch (e) {} relayLost(); }
+    }, 6000);
+    ws.onopen = function () {
+      try { ws.send(pkt(0x10, encStr("MQTT").concat([4, 2, 0, 45], encStr(clientId())))); }
+      catch (e) { relayLost(); }
+    };
+    ws.onmessage = function (ev) { if (Mq.ws === ws) relayPacket(new Uint8Array(ev.data)); };
+    ws.onclose = function () { if (Mq.ws === ws) { Mq.ws = null; relayLost(); } };
+    ws.onerror = function () {};
+  }
+  function relayLost() {
+    if (!Mq.want) return;
+    clearTimeout(Mq.ping);
+    setConn("down");
+    Mq.fails++;
+    if (Mq.fails % 2 === 0) Mq.broker = (Mq.broker + 1) % BROKERS.length;
+    const wait = Math.min(12000, Math.round(900 * Math.pow(1.6, Math.min(6, Mq.fails))));
+    clearTimeout(Mq.retry);
+    Mq.retry = setTimeout(relayConnect, wait);
+  }
+  function relayPacket(b) {
+    const type = b[0] >> 4;
+    if (type === 2) {
+      if (b[3] !== 0) { relayLost(); return; }
+      Mq.fails = 0;
+      setConn("live");
+      const ws = Mq.ws;
+      if (!ws) return;
+      try {
+        ws.send(pkt(0x82, [0, 7].concat(encStr(Mq.topic), [0])));
+        relaySend({ t: "hi", by: clientId() }, false);
+        if (Mq.outbox) { relaySend(Mq.outbox, true); Mq.outbox = null; }
+      } catch (e) { relayLost(); return; }
+      clearTimeout(Mq.openTimer);
+      clearTimeout(Mq.quiet);
+      /* joined a room that says nothing: the other end may be live on the next
+         broker in the list — walk over and say hello again */
+      Mq.quiet = setTimeout(function () {
+        if (!Mq.want || Mq.state !== "live" || Mq.heard > 0 || Mq.rotations >= 2 || !S.waiting) return;
+        Mq.rotations++;
+        const old = Mq.ws;
+        Mq.ws = null;
+        if (old) { try { old.close(); } catch (e) {} }
+        Mq.broker = (Mq.broker + 1) % BROKERS.length;
+        relayConnect();
+      }, 4500);
+      clearTimeout(Mq.ping);
+      Mq.ping = setTimeout(function ping() {
+        if (Mq.ws && Mq.state === "live") {
+          try { Mq.ws.send(new Uint8Array([0xC0, 0])); } catch (e) {}
+          Mq.ping = setTimeout(ping, 20000);
+        }
+      }, 20000);
+    } else if (type === 3) {
+      let i = 1, mul = 1, len = 0, d;
+      do { d = b[i++]; len += (d & 127) * mul; mul *= 128; } while (d & 128);
+      const qos = (b[0] >> 1) & 3;
+      const tl = (b[i] << 8) | b[i + 1];
+      i += 2;
+      const topic = new TextDecoder().decode(b.slice(i, i + tl));
+      i += tl;
+      if (qos > 0) i += 2;
+      if (topic !== Mq.topic) return;
+      relayIn(new TextDecoder().decode(b.slice(i)));
+    }
+  }
+  function relaySend(m, retain) {
+    if (!Mq.ws || Mq.state !== "live") { if (retain) Mq.outbox = m; return false; }
+    try {
+      Mq.ws.send(pkt(retain ? 0x31 : 0x30,
+        encStr(Mq.topic).concat(Array.from(new TextEncoder().encode(JSON.stringify(m))))));
+      return true;
+    } catch (e) { if (retain) Mq.outbox = m; return false; }
+  }
+  function publishState(delay) {
+    if (S.mode !== "remote" || !S.room || !S.state) return;
+    clearTimeout(Mq.pubTimer);
+    Mq.pubTimer = setTimeout(function () {
+      Mq.pubTimer = null;
+      relaySend({ t: "s", st: S.state, by: clientId() }, true);
+    }, delay || 0);
+  }
+  function relayIn(text) {
+    let m = null;
+    try { m = JSON.parse(text); } catch (e) { return; }
+    if (!m || typeof m !== "object") return;
+    if (m.by && m.by === clientId()) return;
+    Mq.heard = (Mq.heard || 0) + 1;
+    clearTimeout(Mq.quiet);
+    if (m.t === "hi") {
+      if (S.state && Core.progress(S.state) > 0) publishState(150);
+      return;
+    }
+    if (m.t !== "s") return;
+    const rem = Core.normalizeState(m.st);
+    if (!rem) return;
+    const cmp = S.state ? Core.compareStates(rem, S.state) : 1;
+    if (cmp > 0) adopt(rem);
+    else if (cmp < 0) publishState(250);
+  }
+  function adopt(rem) {
+    const prevGen = S.state ? S.state.gen : 0;
+    const wasWaiting = S.waiting;
+    S.state = rem;
+    S.phase = "play";
+    S.waiting = false;
+    S.sel = -1; S.targets = []; S.promo = null; S.hint = null; S.confirmResign = false;
+    S.view = Core.view(rem);
+    save();
+    syncHash();
+    render();
+    if (wasWaiting) toast("Joined — the position is here.");
+    else if (rem.gen > prevGen) toast("New game started on the other side.");
+    else toast("Move received.");
+  }
+
+  /* ---------------- hint worker (same engine, no opponent) ---------------- */
+  function SearchGlue() {
+    self.onmessage = function (ev) {
+      const msg = ev.data;
+      if (!msg || msg.cmd !== "search") return;
+      try {
+        const pos = new ChessCore.Position(msg.fen);
+        const res = pos.searchBest({ maxDepth: msg.maxDepth || 4, timeMs: msg.timeMs || 0 });
+        self.postMessage({ type: "best", id: msg.id, uci: res.bestUci, san: res.bestSan, score: res.score, depth: res.depth });
+      } catch (e) {
+        self.postMessage({ type: "err", id: msg.id, message: String((e && e.message) || e) });
+      }
+    };
+  }
+  let worker = null, workerUrl = null, jobId = 0;
+  function ensureWorker() {
+    if (worker) return worker;
+    workerUrl = URL.createObjectURL(new Blob(
+      ['"use strict";\nconst ChessCore = (' + PerftCoreFactory.toString() + ')();\n(' + SearchGlue.toString() + ')();\n'],
+      { type: "text/javascript" }));
+    worker = new Worker(workerUrl);
+    worker.onmessage = function (ev) {
+      const m = ev.data;
+      if (!m || m.id !== jobId) return;
+      S.thinking = false;
+      if (m.type === "best" && m.uci) {
+        const from = Core.placeSq(m.uci.slice(0, 2));
+        const to = Core.placeSq(m.uci.slice(2, 4));
+        S.hint = { from: from, to: to, san: m.san || m.uci };
+        toast("Try " + S.hint.san);
+      } else if (m.type === "err") {
+        toast("No hint available.");
+      }
+      render();
+    };
+    worker.onerror = function () { S.thinking = false; render(); };
+    return worker;
+  }
+  function askHint() {
+    const v = S.view;
+    if (!v || !v.ok || v.status.kind !== "play" || S.thinking || S.waiting) return;
+    S.thinking = true;
+    render();
+    jobId++;
+    ensureWorker().postMessage({ cmd: "search", id: jobId, fen: v.fen, maxDepth: 5, timeMs: 700 });
+  }
+
+  /* ---------------- boot ---------------- */
+  function onBoardClick(ev) {
+    const t = ev.target;
+    const btn = t && t.closest ? t.closest(".sq") : null;
+    if (!btn) return;
+    onSquare(+btn.dataset.sq);
+  }
+  function onPresetClick(ev) {
+    const t = ev.target;
+    const chip = t && t.closest ? t.closest("[data-preset],[data-random]") : null;
+    if (!chip) return;
+    if (chip.dataset.random) randomHandicap();
+    else applyPreset(chip.dataset.preset);
+  }
+  function onPromoClick(ev) {
+    const t = ev.target;
+    const btn = t && t.closest ? t.closest("[data-promo]") : null;
+    if (btn) onPromo(btn.dataset.promo);
+  }
+
+  function joinFromHash(h) {
+    S.mode = "remote";
+    S.room = h.room || randId(6);
+    if (h.state) {
+      S.state = h.state;
+      S.phase = "play";
+      S.waiting = false;
+      S.removed = removedSquares(h.state.fen);
+      S.view = Core.view(h.state);
+    } else {
+      S.state = Core.newState({ fen: Core.buildFen([]), wn: "White", bn: "Black", host: "w", hostId: "", gen: 1 });
+      S.view = Core.view(S.state);
+      S.phase = "play";
+      S.waiting = true;
+    }
+    save();
+    syncHash();
+    render();
+    relayStart();
+  }
+
+  function restore(o) {
+    S.removed = Array.isArray(o.removed) ? o.removed.filter(function (n) { return !!Core.INITIAL[n]; }) : [];
+    S.side = o.side === "b" ? "b" : "w";
+    S.wn = typeof o.wn === "string" ? o.wn : "";
+    S.bn = typeof o.bn === "string" ? o.bn : "";
+    S.flip = !!o.flip;
+    S.presetId = typeof o.presetId === "string" ? o.presetId : "";
+    S.state = Core.normalizeState(o.state);
+    S.view = Core.view(S.state);
+    S.phase = "play";
+    if (o.mode === "remote" && o.room && /^[A-Za-z0-9]{4,24}$/.test(o.room)) {
+      S.mode = "remote";
+      S.room = String(o.room).toUpperCase();
+      relayStart();
+    } else {
+      S.mode = "local";
+      S.room = null;
+    }
+    syncHash();
+  }
+
+  function boot() {
+    const sel = $("selTheme");
+    Object.keys(THEMES).forEach(function (id) {
+      const o = document.createElement("option");
+      o.value = id;
+      o.textContent = THEMES[id].name;
+      sel.appendChild(o);
+    });
+    applyTheme(loadTheme());
+    sel.addEventListener("change", function () { applyTheme(sel.value); });
+
+    $("presetRow").innerHTML = Core.PRESETS.map(function (p) {
+      return '<button class="chip" type="button" data-preset="' + p.id + '" aria-pressed="false">' + esc(p.label) + "</button>";
+    }).join("") + '<button class="chip" type="button" data-random="1">Surprise me</button>';
+    $("presetRow").addEventListener("click", onPresetClick);
+    $("board").addEventListener("click", onBoardClick);
+    $("promoBar").addEventListener("click", onPromoClick);
+    $("segWhite").addEventListener("click", function () { setSide("w"); });
+    $("segBlack").addEventListener("click", function () { setSide("b"); });
+    $("inNameW").addEventListener("input", function () { setNames($("inNameW").value, S.bn); });
+    $("inNameB").addEventListener("input", function () { setNames(S.wn, $("inNameB").value); });
+    $("btnPlayLocal").addEventListener("click", playLocal);
+    $("btnPlayRemote").addEventListener("click", playRemote);
+    $("btnFlip").addEventListener("click", flip);
+    $("btnHint").addEventListener("click", askHint);
+    $("btnNew").addEventListener("click", function () { enterSetup(true); });
+    $("btnResign").addEventListener("click", function () { S.confirmResign = true; render(); });
+    $("btnResignNo").addEventListener("click", function () { S.confirmResign = false; render(); });
+    $("btnResignYes").addEventListener("click", doResign);
+    $("btnCopy").addEventListener("click", copyInvite);
+
+    const h = parseHash();
+    if (h.room || h.state) {
+      joinFromHash(h);
+    } else {
+      const saved = loadSaved();
+      if (saved && saved.phase === "play") {
+        restore(saved);
+        save();
+      } else {
+        if (saved) {
+          S.removed = (saved.removed || []).filter(function (n) { return !!Core.INITIAL[n]; });
+          S.side = saved.side === "b" ? "b" : "w";
+          S.wn = typeof saved.wn === "string" ? saved.wn : "";
+          S.bn = typeof saved.bn === "string" ? saved.bn : "";
+          S.presetId = typeof saved.presetId === "string" ? saved.presetId : "even";
+        }
+        S.phase = "setup";
+        rebuildSetup();
+      }
+    }
+    render();
+  }
+
+  window.EVENUP = {
+    state: function () {
+      return {
+        phase: S.phase, mode: S.mode, room: S.room, side: S.side, removed: S.removed.slice(),
+        sel: S.sel, targets: S.targets.slice(), promo: S.promo, conn: Mq.state, waiting: S.waiting,
+        me: meSide(), flip: S.flip, thinking: S.thinking, preset: S.presetId,
+        broker: BROKERS[Mq.broker % BROKERS.length]
+      };
+    },
+    game: function () { return S.state ? JSON.parse(JSON.stringify(S.state)) : null; },
+    view: function () {
+      if (!S.view) return null;
+      return {
+        fen: S.view.fen, status: S.view.status, material: S.view.material, handicap: S.view.handicap,
+        sans: S.view.sans.slice(), legal: S.view.legal.length, pieces: Object.assign({}, S.view.pieces),
+        rows: S.view.rows, last: S.view.last, checkSq: S.view.checkSq, error: S.view.error
+      };
+    },
+    dom: function () {
+      return {
+        squares: document.querySelectorAll("#board .sq").length,
+        pieces: document.querySelectorAll("#board .piece:not(.ghost)").length,
+        ghosts: document.querySelectorAll("#board .piece.ghost").length,
+        status: $("status").textContent, sub: $("statusSub").textContent,
+        rows: document.querySelectorAll("#moveList li").length,
+        emptyRow: document.querySelectorAll("#moveList li.empty").length,
+        moves: [].map.call(document.querySelectorAll("#moveList .mv"), function (e) { return e.textContent; }),
+        matW: $("matW").textContent, matB: $("matB").textContent,
+        handicapLine: $("handicapLine").textContent,
+        removed: $("removedList").textContent, matLine: $("matLine").textContent,
+        invite: $("inviteLink").value, inviteShown: !$("cardInvite").hidden,
+        setupShown: !$("cardSetup").hidden, gameShown: !$("cardGame").hidden,
+        conn: $("connText").textContent, connState: $("connDot").getAttribute("data-state"),
+        promoHidden: $("promoBar").hidden, toast: $("toast").hidden ? "" : $("toast").textContent,
+        theme: document.documentElement.getAttribute("data-theme"),
+        themeValue: $("selTheme").value,
+        metaColor: document.querySelector('meta[name="theme-color"]').content,
+        resignDisabled: $("btnResign").disabled, hintDisabled: $("btnHint").disabled,
+        flipLab: $("btnFlip").textContent
+      };
+    },
+    core: Core, themes: THEMES, brokers: BROKERS,
+    onSquare: onSquare, play: playUci, playLocal: playLocal, playRemote: playRemote,
+    enterSetup: enterSetup, rematch: rematch, doResign: doResign, flip: flip, askHint: askHint,
+    setSide: setSide, applyPreset: applyPreset, randomHandicap: randomHandicap, setNames: setNames,
+    inviteUrl: inviteUrl, copyInvite: copyInvite, relayState: function () { return Mq.state; }
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
