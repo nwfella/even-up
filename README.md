@@ -8,6 +8,7 @@ One `index.html`, zero dependencies, no build step for what ships, no server, no
 
 - **Set the handicap on the board.** Click any piece to take it off (ghosts mark the gap), click the empty square to put it back. Kings stay. Presets: even armies, no queen, no rooks, no queen or rooks, no queen + rook + bishop, and a random one. Works on either colour — you can also hand *her* extra by taking pieces off your own side.
 - **Full rules**, from the perft-verified move generator in [perft](https://github.com/nwfella/perft): castling rights recomputed from what is actually on the board, en passant, under-promotion, checkmate/stalemate, threefold, fifty-move, insufficient material.
+- **Vector pieces, not font glyphs.** The board draws inline SVG silhouettes filled from the theme's piece tokens. Unicode chess glyphs come from whatever font the OS falls back to — on a Chromebook the pawn came from a different face than the rest and drew huge, and the solid-glyph trick that separates white from black washed out into one grey. Every platform now draws the same board.
 - **Three ways to play**: pass & play on one device, a live room across two devices, or a link you send after each move.
 - **Hint** — asks the built-in engine (Web Worker) for a move and highlights it. Never plays it for you.
 - **Full screen** — one click puts the board over the whole window (real browser full screen where
@@ -25,9 +26,12 @@ Two mechanisms, both serverless:
    `#r=<room>&s=<fen|moves|names|host|gen|res>`. Every move rewrites the address bar, so copy
    the link and the other browser rebuilds the exact position — no relay involved. A 120-ply
    game is ~900 characters.
-2. **A public MQTT broker relays moves live** while both pages are open. The client is a
-   hand-rolled MQTT 3.1.1 over WebSocket (~120 lines, subprotocol `mqtt`), trying three free
-   public brokers in turn. State snapshots are published with `retain`, so someone joining a
+2. **Public MQTT brokers relay moves live** while both pages are open. The client is a
+   hand-rolled MQTT 3.1.1 over WebSocket (~150 lines, subprotocol `mqtt`). A room is mirrored on
+   **all three** free public brokers at once — every one is subscribed and every message goes to
+   each that is up, so the two ends need only one broker in common. (Picking a single broker and
+   failing over to the next on error splits them: both look "live" on different brokers and never
+   hear each other.) State snapshots are published with `retain` on each, so someone joining a
    room gets the latest position with no round trip.
 
 The relay is never the source of truth: every state carries a progress rank
@@ -51,8 +55,8 @@ Open the page, take pieces off, then:
 ## Gates
 
 ```bash
-node scripts/verify_app.js      # tier 1: 240 assertions, Node only
-node scripts/browser_check.js   # tier 2: 311 assertions, real Chrome over CDP
+node scripts/verify_app.js      # tier 1: 244 assertions, Node only
+node scripts/browser_check.js   # tier 2: 316 assertions, real Chrome over CDP
 npm run verify:all
 ```
 
@@ -61,8 +65,12 @@ against the vendored engine, 128 back-rank handicap positions, the handicap FEN 
 result detection, the link codec (round trips, unicode names, hostile input), the merge rule, and
 the static packaging.
 
+Tier 1 also refuses to ship a chess font glyph: the page must contain no U+2654–U+265F, and all
+six silhouettes must be present as inline SVG.
+
 Tier 2 drives real Chrome: real mouse clicks on the squares, the handicap flow, promotion bar,
-resign/rematch, checkmate, **full screen** (a trusted click, the header stepping aside, the board
+resign/rematch, checkmate, the pieces (32 inline SVG, six kinds, one box size, no text that a font
+could resize), **full screen** (a trusted click, the header stepping aside, the board
 growing to the short side of the window, a move played at that size, a 390 px pass, exit by button
 and by Esc, and the exact restoration of the normal layout), the link fallback with nobody in the
 room, **two separate browsers in one live room** (both directions), a stale link catching up,
@@ -78,7 +86,7 @@ index.html            built artifact (committed, readable: core spliced in by ma
 src/shell.html        markup + CSS with /*__CORE__*/ and /*__APP__*/ placeholders
 src/perft_core.js     vendored engine from ~/projects/perft, verbatim (MIT)
 src/even_core.js      handicap builder, replay, status, view model, link codec, merge rule
-src/app.js            DOM layer + minimal MQTT client + hint worker
+src/app.js            DOM layer + piece silhouettes + MQTT client (one link per broker) + hint worker
 build.js              splices src/ into index.html
 scripts/              verify_app.js (tier 1), browser_check.js + cdp.js (tier 2)
 screenshots/          review shots from the last tier-2 run

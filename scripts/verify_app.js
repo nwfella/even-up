@@ -85,6 +85,9 @@ check("every <link> is an inline data: favicon", (function () {
 check(".nojekyll companion ships", fs.existsSync(path.join(ROOT, ".nojekyll")));
 check("LICENSE ships", fs.existsSync(path.join(ROOT, "LICENSE")));
 check("CSS forces [hidden] over author display rules", /\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(html));
+check("no chess font glyphs in the shipped page (pieces are SVG, not glyphs)", !/[\u2654-\u265F]/.test(html), "found: " + (html.match(/[\u2654-\u265F]/g) || []).slice(0, 4).join(" "));
+check("pieces are inline SVG silhouettes", /const PIECES = \{/.test(html) && /p: '<path/.test(html) && /function pieceSvg/.test(html));
+check("all six pieces have a silhouette", ["p", "r", "n", "b", "q", "k"].every((k) => new RegExp("\\n\\s{4}" + k + ": '").test(html)));
 check("honours prefers-reduced-motion", /prefers-reduced-motion/.test(html));
 check("no fetch/XMLHttpRequest anywhere on the page", !/\bfetch\s*\(/.test(html) && !/XMLHttpRequest/.test(html));
 
@@ -97,7 +100,8 @@ check("only the DOM layer opens sockets (core is clean)", !/\bWebSocket\b/.test(
 const urls = (domSrc.match(/wss?:\/\/[A-Za-z0-9./:_-]+/g) || []).concat(html.match(/wss?:\/\/[A-Za-z0-9./:_-]+/g) || []);
 const hosts = Array.from(new Set(urls.map((u) => u.replace(/^wss?:\/\//, "").split(":")[0].split("/")[0])));
 eq("the relay allowlist is exactly three public brokers", hosts.sort().join(","), "broker.emqx.io,broker.hivemq.com,test.mosquitto.org");
-check("relay speaks MQTT over WebSocket subprotocol", /new WebSocket\(url, "mqtt"\)/.test(domSrc));
+check("relay speaks MQTT over WebSocket subprotocol", /new WebSocket\(l\.url, "mqtt"\)/.test(domSrc));
+check("relay holds one link per broker and uses them all", /Mq\.links = BROKERS\.map/.test(domSrc) && /Mq\.links\.forEach\(connectLink\)/.test(domSrc) && /Mq\.links\.forEach\(function \(l\) \{ if \(sendOn\(l, m, retain\)\) any = true; \}\)/.test(domSrc));
 
 check("worker source is built from PerftCoreFactory.toString()", /PerftCoreFactory\.toString\(\)/.test(domSrc));
 check("hint worker drives searchBest", /searchBest\(/.test(domSrc));

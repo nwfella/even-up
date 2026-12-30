@@ -22,6 +22,12 @@ function check(name, cond, detail) {
 }
 function eq(name, a, b) { check(name, a === b, "got " + JSON.stringify(a) + " want " + JSON.stringify(b)); }
 
+/* The three public brokers are not ours: one of them now and then drops a probe
+   before the handshake, and the browser logs that as a console error even though
+   the app just reconnects. Those lines, and only those, are not app errors. */
+const BROKER_NOISE = /^log: WebSocket connection to 'wss:\/\/(broker\.emqx\.io|broker\.hivemq\.com|test\.mosquitto\.org)[^']*' failed/;
+const appErrors = (api) => api.errors.filter((e) => !BROKER_NOISE.test(e));
+
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const sqOf = (name) => "abcdefgh".indexOf(name[0]) + 16 * (+name[1] - 1);
 const J = (api, body) => api.evaluate("(() => {" + body + "})()");
@@ -85,13 +91,13 @@ const WAIT_CONN = "(() => { const s = window.EVENUP.state(); return s.conn === '
     `;
 
 
-/* every glyph on the board must be the piece the core says is there */
+/* every piece drawn on the board must be the piece the core says is there */
 const BOARD_VS_CORE = `
-  const h = window.EVENUP, v = h.view(), glyph = { p:"\\u265F", n:"\\u265E", b:"\\u265D", r:"\\u265C", q:"\\u265B", k:"\\u265A" };
+  const h = window.EVENUP, v = h.view();
   const dom = {};
-  document.querySelectorAll('#board .sq').forEach(el => { const p = el.querySelector('.piece:not(.ghost)'); if (p) dom[el.dataset.sq] = p.textContent; });
+  document.querySelectorAll('#board .sq').forEach(el => { const p = el.querySelector('.piece:not(.ghost)'); if (p) dom[el.dataset.sq] = p.dataset.p; });
   let bad = [], n = 0;
-  Object.keys(v.pieces).forEach(sq => { n++; const ch = v.pieces[sq]; if (dom[sq] !== glyph[ch.toLowerCase()]) bad.push(sq + ":" + ch + "/" + dom[sq]); });
+  Object.keys(v.pieces).forEach(sq => { n++; const ch = v.pieces[sq]; if (dom[sq] !== ch.toLowerCase()) bad.push(sq + ":" + ch + "/" + dom[sq]); });
   return { pieces: n, domPieces: Object.keys(dom).length, bad: bad, status: v.status };
 `;
 
@@ -112,10 +118,27 @@ const BOARD_VS_CORE = `
     const boot = await J(api, "const h=window.EVENUP; if(!h) return {hook:false}; return {hook:true, state:h.state(), dom:h.dom(), title:document.title, themes:[...document.getElementById('selTheme').options].map(o=>o.value), chips:document.getElementById('presetRow').children.length, firstSq:+document.querySelector('#board .sq').dataset.sq};");
     check("page boots with the EVENUP hook", boot.hook === true);
     eq("title is EVEN UP", /EVEN UP/.test(boot.title), true);
-    check("no console errors or exceptions at boot", api.errors.length === 0, api.errors.join(" | "));
+    check("no console errors or exceptions at boot", appErrors(api).length === 0, appErrors(api).join(" | "));
     eq("board renders 64 squares", boot.dom.squares, 64);
     eq("board renders 32 pieces", boot.dom.pieces, 32);
     eq("no ghost pieces at boot", boot.dom.ghosts, 0);
+    /* the pieces are vector, not font glyphs: a font fallback once drew the pawns huge
+       and washed white and black into the same grey on ChromeOS */
+    const pc = JSON.parse(await J(api, `
+      const els = [...document.querySelectorAll('#board .piece:not(.ghost)')];
+      const svg = els.filter(e => e.tagName.toLowerCase() === 'svg' && !!e.querySelector('path'));
+      const kinds = {};
+      els.forEach(e => { kinds[e.dataset.p] = (kinds[e.dataset.p] || 0) + 1; });
+      const boxes = els.map(e => { const r = e.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); });
+      const sq = document.querySelector('#board .sq').getBoundingClientRect();
+      return JSON.stringify({ n: els.length, svg: svg.length, kinds: Object.keys(kinds).sort().join(''), uniq: [...new Set(boxes)].join(' '),
+        text: els.map(e => e.textContent.trim()).join(''), ratio: +(els[0].getBoundingClientRect().width / sq.width).toFixed(2) });
+    `));
+    eq("all 32 pieces are inline SVG", pc.svg, 32);
+    eq("six piece kinds are all on the board", pc.kinds, "bknpqr");
+    eq("no piece contains text, so no font can resize it", pc.text, "");
+    eq("every piece is drawn at exactly one box size", pc.uniq.split(" ").length, 1);
+    check("a piece fills most of its square without overflowing it", pc.ratio >= 0.8 && pc.ratio <= 1, String(pc.ratio));
     eq("boots into the setup phase", boot.state.phase, "setup");
     eq("setup card is shown, game card hidden", [boot.dom.setupShown, boot.dom.gameShown].join(","), "true,false");
     eq("invite card is hidden in setup", boot.dom.inviteShown, false);
@@ -327,7 +350,7 @@ const BOARD_VS_CORE = `
     d = await J(api, "const h=window.EVENUP; return {state:h.state(), game:h.game(), dom:h.dom()};");
     eq("a reload restores the finished game", [d.state.phase, d.game.mv.length, d.game.wn].join(","), "play,4,Schlibbs");
     eq("a reload restores it as checkmate", d.dom.status, "Checkmate \u2014 Nate wins");
-    check("no console errors after the reload", api.errors.length === 0, api.errors.join(" | "));
+    check("no console errors after the reload", appErrors(api).length === 0, appErrors(api).join(" | "));
 
     /* ---------------- link fallback: position from the URL, no relay peer ---------------- */
     console.log("\n-- link carries the position --");
@@ -512,7 +535,7 @@ const BOARD_VS_CORE = `
     await sleep(350);
     eq("Escape leaves full screen", await J(api, "return window.EVENUP.state().fs;"), false);
     eq("and the page is whole again", await J(api, "return window.EVENUP.dom().fsClass;"), false);
-    check("no console errors after full screen", api.errors.length === 0, api.errors.join(" | "));
+    check("no console errors after full screen", appErrors(api).length === 0, appErrors(api).join(" | "));
 
     /* New game leaves full screen with it — setup lives in the side card */
     await clickReal(api, "btnFs");
@@ -563,7 +586,7 @@ const BOARD_VS_CORE = `
     for (const [id, label, meta, scheme] of THEME_META) {
       await setSelect(api, "selTheme", id);
       await sleep(140);
-      const pal = await J(api, `const rs=getComputedStyle(document.documentElement); const cs=getComputedStyle(document.body); const card=document.getElementById('cardGame'); const muted=document.getElementById('statusSub'); const accent=document.getElementById('moveList').querySelector('.mv.cur')||document.getElementById('handicapLine'); const btn=document.getElementById('btnPlayLocal'); const lt=document.querySelector('#board .sq.lt'); const dk=document.querySelector('#board .sq.dk'); const wp=document.querySelector('#board .piece.w'); const bp=document.querySelector('#board .piece.b'); const g=(n)=>rs.getPropertyValue(n).trim(); return {attr:document.documentElement.getAttribute('data-theme'), scheme:rs.colorScheme, bg:cs.backgroundColor, ink:cs.color, card:getComputedStyle(card).backgroundColor, muted:getComputedStyle(muted).color, accent2:getComputedStyle(accent).color, btnBg:getComputedStyle(btn).backgroundColor, btnFg:getComputedStyle(btn).color, lt:getComputedStyle(lt).backgroundColor, dk:getComputedStyle(dk).backgroundColor, pw:getComputedStyle(wp).color, pws:getComputedStyle(wp).webkitTextStrokeColor, pb:getComputedStyle(bp).color, meta:document.querySelector('meta[name="theme-color"]').content, sel:document.getElementById('selTheme').value, good:g('--good'), bad:g('--bad'), warm:{bg:g('--bg'),card:g('--card'),ink:g('--ink'),muted:g('--muted'),accent:g('--accent'),accent2:g('--accent2'),lt:g('--lt'),dk:g('--dk'),pw:g('--piece-w')}};`);
+      const pal = await J(api, `const rs=getComputedStyle(document.documentElement); const cs=getComputedStyle(document.body); const card=document.getElementById('cardGame'); const muted=document.getElementById('statusSub'); const accent=document.getElementById('moveList').querySelector('.mv.cur')||document.getElementById('handicapLine'); const btn=document.getElementById('btnPlayLocal'); const lt=document.querySelector('#board .sq.lt'); const dk=document.querySelector('#board .sq.dk'); const wp=document.querySelector('#board .piece.w'); const bp=document.querySelector('#board .piece.b'); const g=(n)=>rs.getPropertyValue(n).trim(); return {attr:document.documentElement.getAttribute('data-theme'), scheme:rs.colorScheme, bg:cs.backgroundColor, ink:cs.color, card:getComputedStyle(card).backgroundColor, muted:getComputedStyle(muted).color, accent2:getComputedStyle(accent).color, btnBg:getComputedStyle(btn).backgroundColor, btnFg:getComputedStyle(btn).color, lt:getComputedStyle(lt).backgroundColor, dk:getComputedStyle(dk).backgroundColor,    pw:getComputedStyle(wp).color, pws:getComputedStyle(wp).getPropertyValue('--piece-line').trim(), pb:getComputedStyle(bp).color, meta:document.querySelector('meta[name="theme-color"]').content, sel:document.getElementById('selTheme').value, good:g('--good'), bad:g('--bad'), warm:{bg:g('--bg'),card:g('--card'),ink:g('--ink'),muted:g('--muted'),accent:g('--accent'),accent2:g('--accent2'),lt:g('--lt'),dk:g('--dk'),pw:g('--piece-w')}};`);
       eq(label + ": data-theme applied", pal.attr, id);
       eq(label + ": select shows the theme", pal.sel, id);
       eq(label + ": color-scheme", pal.scheme, scheme);
@@ -607,7 +630,7 @@ const BOARD_VS_CORE = `
     await J(api, "const h=window.EVENUP; ['e2e4','e7e5','g1f3','b8c6','f1c4','g8f6','f3g5'].forEach(u=>h.play(u)); return true;");
     await sleep(160);
     await api.screenshot(path.join(SHOTS, "desktop-game.png"), { fullPage: true });
-    check("no console errors across the whole single-page session", api.errors.length === 0, api.errors.slice(0, 4).join(" | "));
+    check("no console errors across the whole single-page session", appErrors(api).length === 0, appErrors(api).slice(0, 4).join(" | "));
   });
 
   /* ============================================================ */
@@ -668,7 +691,7 @@ const BOARD_VS_CORE = `
       eq("guest's status passes the turn back", g.dom.status, "Schlibbs to move");
       eq("guest's address bar carries the new position", /#r=[A-Z0-9]{6}&s=[A-Za-z0-9_-]+/.test(await J(guest, "return location.hash;")), true);
       await sleep(900);
-      check("no console errors on the guest", guest.errors.length === 0, guest.errors.slice(0, 3).join(" | "));
+      check("no console errors on the guest", appErrors(guest).length === 0, appErrors(guest).slice(0, 3).join(" | "));
     });
 
     /* back on the host page: the guest's move arrived while the host was watching */
@@ -691,7 +714,7 @@ const BOARD_VS_CORE = `
       eq("and ends on the newest position", await J(stale, "return window.EVENUP.game().mv.join(',');"), "e2e4,e7e5");
     });
 
-    check("no console errors on the host", host.errors.length === 0, host.errors.slice(0, 3).join(" | "));
+    check("no console errors on the host", appErrors(host).length === 0, appErrors(host).slice(0, 3).join(" | "));
   });
 
   console.log("\n=========================================");

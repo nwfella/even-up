@@ -4,7 +4,43 @@
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const GLYPH = { p: "\u265F", n: "\u265E", b: "\u265D", r: "\u265C", q: "\u265B", k: "\u265A" };
+  /* ---------------- pieces: inline SVG, not font glyphs ----------------
+     Unicode chess glyphs are drawn by whatever font the OS falls back to:
+     on ChromeOS the pawn came from a different face than the rest (huge) and
+     the solid-glyph trick that separates white from black washed out. These
+     are plain vector silhouettes in a 45x45 box, filled from the theme's piece
+     tokens, so every platform draws the same board. */
+  const BASE_PATH = '<path d="M12.4 35.4h20.2a1.9 1.9 0 0 1 1.9 1.9v1.4a1.9 1.9 0 0 1-1.9 1.9H12.4a1.9 1.9 0 0 1-1.9-1.9v-1.4a1.9 1.9 0 0 1 1.9-1.9z"/>';
+  const PIECES = {
+    p: '<path d="M18.9 22.6C16.6 26.4 15.2 30.6 14.6 35.4h15.8c-.6-4.8-2-9-4.3-12.8z"/>' + BASE_PATH +
+       '<path d="M18.3 18.7h8.4a1.1 1.1 0 0 1 1.1 1.1v1.3a1.1 1.1 0 0 1-1.1 1.1h-8.4a1.1 1.1 0 0 1-1.1-1.1v-1.3a1.1 1.1 0 0 1 1.1-1.1z"/>' +
+       '<circle cx="22.5" cy="13.4" r="5.4"/>',
+    r: '<path d="M12.8 9.4h4.8v3.5h3.1V9.4h3.6v3.5h3.1V9.4h4.8v9.6H12.8z"/>' +
+       '<path d="M15.4 19c.2 5.6 1 11.2 2.2 16.4h9.8c1.2-5.2 2-10.8 2.2-16.4z"/>' + BASE_PATH,
+    n: '<path d="M23.4 8.2l3 4.8c1.6.6 2.8 1.8 3.4 3.6.8 2.2.4 4.8-.4 7.2-.9 2.6-1.7 5.4-1.9 9.2-.1 1-.1 1.8-.1 2.4H18.8c.2-4.2 1-7.8 2.4-10.6-1.9.9-4 1.1-5.8.2-2.1-1-3-3.2-2.3-5.3.7-2.2 2.7-3.7 4.5-5.1 2-1.6 3.5-3.6 4.4-5.9z"/>' + BASE_PATH +
+       '<path class="cut" d="M17.4 22.2c1.2.9 2.6 1 3.8.5"/><circle class="eye" cx="18.4" cy="16.6" r="1.05"/>',
+    b: '<circle cx="22.5" cy="6.8" r="1.8"/>' +
+       '<path d="M22.5 8.8c-3.9 3.8-7.1 7.8-7.1 11.8 0 3.8 3.2 6.6 7.1 6.6s7.1-2.8 7.1-6.6c0-4-3.2-8-7.1-11.8z"/>' +
+       '<path class="cut" d="M25.6 13.8l-6.2 6.2"/>' +
+       '<path d="M18.6 27.2h7.8a1.1 1.1 0 0 1 1.1 1.1v.8a1.1 1.1 0 0 1-1.1 1.1h-7.8a1.1 1.1 0 0 1-1.1-1.1v-.8a1.1 1.1 0 0 1 1.1-1.1z"/>' +
+       '<path d="M18.6 30.4c-.8 2.4-1.4 4.2-1.8 5h11.4c-.4-.8-1-2.6-1.8-5z"/>' + BASE_PATH,
+    q: '<path d="M12.4 24.4L11.8 13.4L14.5 19.6L17.2 12.6L19.85 19.6L22.5 11.4L25.15 19.6L27.8 12.6L30.5 19.6L33.2 13.4L32.6 24.4Z"/>' +
+       '<circle cx="11.8" cy="12.6" r="1.6"/><circle cx="17.2" cy="11.8" r="1.7"/><circle cx="22.5" cy="10.6" r="1.9"/>' +
+       '<circle cx="27.8" cy="11.8" r="1.7"/><circle cx="33.2" cy="12.6" r="1.6"/>' +
+       '<path d="M13.1 24.4h18.8a1.1 1.1 0 0 1 1.1 1.1v1.1a1.1 1.1 0 0 1-1.1 1.1H13.1a1.1 1.1 0 0 1-1.1-1.1v-1.1a1.1 1.1 0 0 1 1.1-1.1z"/>' +
+       '<path d="M15.2 27.8h14.6c.9 2.6 1.6 5.2 2 7.6H13.2c.4-2.4 1.1-5 2-7.6z"/>' + BASE_PATH,
+    k: '<path d="M21.3 3.6h2.4v2.4h2.4v2.2h-2.4v3.6h-2.4V8.2h-2.4V6h2.4z"/>' +
+       '<path d="M22.5 12.2c-4.8 0-8.6 3.2-9.2 7.4h18.4c-.6-4.2-4.4-7.4-9.2-7.4z"/>' +
+       '<path d="M14 19.6h17a1.1 1.1 0 0 1 1.1 1.1v1.1a1.1 1.1 0 0 1-1.1 1.1H14a1.1 1.1 0 0 1-1.1-1.1v-1.1a1.1 1.1 0 0 1 1.1-1.1z"/>' +
+       '<path d="M16.6 23.4h11.8c.9 4 1.6 8.2 2 12H14.6c.4-3.8 1.1-8 2-12z"/>' + BASE_PATH
+  };
+  function pieceSvg(ch, cls) {
+    const k = String(ch || "").toLowerCase();
+    /* the silhouettes are drawn in a 45x45 box with a 24-unit base; a small
+       horizontal stretch gives them the weight of a real set on a square */
+    return '<svg class="piece ' + (cls || "") + '" data-p="' + esc(k) + '" viewBox="0 0 45 45" aria-hidden="true" focusable="false">' +
+      '<g transform="translate(22.5 0) scale(1.12 1) translate(-22.5 0)">' + (PIECES[k] || "") + "</g></svg>";
+  }
   const TYPE_NAME = Core.TYPE_NAME;
   const FILES = "abcdefgh";
   const LS_GAME = "evenup.v1";
@@ -251,11 +287,11 @@
         const ch = v && v.pieces ? v.pieces[sq] : "";
         let label = name;
         if (ch) {
-          inner += '<span class="piece ' + Core.colorOf(ch) + '">' + GLYPH[ch.toLowerCase()] + "</span>";
+          inner += pieceSvg(ch, Core.colorOf(ch));
           label = name + " " + (Core.colorOf(ch) === "w" ? "white " : "black ") + TYPE_NAME[ch.toLowerCase()];
         } else if (taken[name]) {
           const oc = Core.INITIAL[name];
-          inner += '<span class="piece ghost ' + Core.colorOf(oc) + '">' + GLYPH[oc.toLowerCase()] + "</span>";
+          inner += pieceSvg(oc, "ghost " + Core.colorOf(oc));
           label = name + " — " + TYPE_NAME[oc.toLowerCase()] + " taken off";
         }
         html += '<button class="' + cls.join(" ") + '" data-sq="' + sq + '" type="button" aria-label="' + label + '">' + inner + "</button>";
@@ -390,7 +426,7 @@
         const sqs = rem.filter(function (n) { return Core.colorOf(Core.INITIAL[n]) === side; });
         if (!sqs.length) return;
         const glyphs = sqs.map(function (n) {
-          return '<span class="g piece ' + side + '" style="font-size:17px">' + GLYPH[Core.INITIAL[n].toLowerCase()] + "</span>";
+          return '<span class="g">' + pieceSvg(Core.INITIAL[n], "pin " + side) + "</span>";
         }).join(" ");
         const pts = Core.points(sqs.map(function (n) { return Core.INITIAL[n].toLowerCase(); }));
         rl += "<span><b>" + esc(nameOf(side)) + "</b> " + glyphs + " &minus;" + pts + "</span>";
@@ -634,17 +670,14 @@
     } else manual();
   }
 
-  /* ---------------- relay: minimal MQTT 3.1.1 over WebSocket ---------------- */
-  const Mq = { ws: null, want: false, topic: "", broker: 0, fails: 0, retry: null, ping: null, pubTimer: null, outbox: null, state: "off", quiet: null, openTimer: null, heard: 0, rotations: 0 };
-
-  /* Both ends of a room must pick the same broker first, or they can sit "live"
-     on two different brokers and never hear each other. Hash the room code. */
-  function brokerIndex(room) {
-    let h = 0;
-    const s = String(room || "");
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
-    return h % BROKERS.length;
-  }
+  /* ---------------- relay: minimal MQTT 3.1.1 over WebSocket ----------------
+     A room is mirrored on ALL three public brokers at once: every one is
+     subscribed, every message goes to every one that is up. Picking one broker
+     and failing over to the next on error looks tidy and is the bug this
+     replaced: if one end fails over and the other does not, both sit "live" on
+     different brokers and never hear each other. With a link per broker the
+     two ends only need one common broker, whichever it is. */
+  const Mq = { want: false, topic: "", links: [], pubTimer: null, state: "off", heard: 0 };
 
   function encVar(n) {
     const o = [];
@@ -663,86 +696,101 @@
     S.conn = s;
     renderInvite();
   }
+  function liveBroker() {
+    for (let i = 0; i < Mq.links.length; i++) if (Mq.links[i].state === "live") return Mq.links[i].url;
+    return BROKERS[0];
+  }
+  function refreshConn() {
+    let live = 0, trying = 0;
+    Mq.links.forEach(function (l) { if (l.state === "live") live++; else if (l.state === "connecting") trying++; });
+    setConn(live ? "live" : (trying ? "connecting" : (Mq.want ? "down" : "off")));
+  }
   function relayStart() {
+    relayStop();
     Mq.want = true;
     Mq.topic = TOPIC_PREFIX + S.room;
-    Mq.broker = brokerIndex(S.room); Mq.fails = 0; Mq.outbox = null;
-    Mq.heard = 0; Mq.rotations = 0;
-    relayConnect();
+    Mq.heard = 0;
+    Mq.links = BROKERS.map(function (url) {
+      return { url: url, ws: null, state: "off", fails: 0, retry: null, ping: null, openTimer: null };
+    });
+    Mq.links.forEach(connectLink);
   }
   function relayStop() {
     Mq.want = false;
-    clearTimeout(Mq.retry); clearTimeout(Mq.ping); clearTimeout(Mq.pubTimer);
-    clearTimeout(Mq.quiet); clearTimeout(Mq.openTimer);
-    const ws = Mq.ws;
-    Mq.ws = null; Mq.outbox = null; Mq.pubTimer = null;
-    if (ws) { try { ws.close(); } catch (e) {} }
-    Mq.state = "off"; S.conn = "off";
+    clearTimeout(Mq.pubTimer);
+    Mq.links.forEach(function (l) {
+      clearTimeout(l.retry); clearTimeout(l.ping); clearTimeout(l.openTimer);
+      const ws = l.ws;
+      l.ws = null;
+      if (ws) { try { ws.close(); } catch (e) {} }
+    });
+    Mq.links = [];
+    Mq.state = "off";
+    S.conn = "off";
     renderInvite();
   }
-  function relayConnect() {
+  function connectLink(l) {
     if (!Mq.want || !S.room) return;
-    clearTimeout(Mq.retry);
-    const url = BROKERS[Mq.broker % BROKERS.length];
+    clearTimeout(l.retry);
     let ws = null;
-    try { ws = new WebSocket(url, "mqtt"); } catch (e) { relayLost(); return; }
-    Mq.ws = ws;
+    try { ws = new WebSocket(l.url, "mqtt"); } catch (e) { linkLost(l); return; }
+    l.ws = ws;
     ws.binaryType = "arraybuffer";
-    setConn("connecting");
+    l.state = "connecting";
+    refreshConn();
     /* a socket that never opens is a failure, not a state to sit in */
-    clearTimeout(Mq.openTimer);
-    Mq.openTimer = setTimeout(function () {
-      if (Mq.ws === ws && Mq.state === "connecting") { Mq.ws = null; try { ws.close(); } catch (e) {} relayLost(); }
+    clearTimeout(l.openTimer);
+    l.openTimer = setTimeout(function () {
+      if (l.ws === ws && l.state === "connecting") { l.ws = null; try { ws.close(); } catch (e) {} linkLost(l); }
     }, 6000);
     ws.onopen = function () {
       try { ws.send(pkt(0x10, encStr("MQTT").concat([4, 2, 0, 45], encStr(clientId())))); }
-      catch (e) { relayLost(); }
+      catch (e) { linkLost(l); }
     };
-    ws.onmessage = function (ev) { if (Mq.ws === ws) relayPacket(new Uint8Array(ev.data)); };
-    ws.onclose = function () { if (Mq.ws === ws) { Mq.ws = null; relayLost(); } };
+    ws.onmessage = function (ev) { if (l.ws === ws) linkPacket(l, new Uint8Array(ev.data)); };
+    ws.onclose = function () { if (l.ws === ws) { l.ws = null; linkLost(l); } };
     ws.onerror = function () {};
   }
-  function relayLost() {
+  function linkLost(l) {
+    clearTimeout(l.ping); clearTimeout(l.openTimer);
+    if (l.state === "down") return;
+    l.state = "down";
+    refreshConn();
     if (!Mq.want) return;
-    clearTimeout(Mq.ping);
-    setConn("down");
-    Mq.fails++;
-    if (Mq.fails % 2 === 0) Mq.broker = (Mq.broker + 1) % BROKERS.length;
-    const wait = Math.min(12000, Math.round(900 * Math.pow(1.6, Math.min(6, Mq.fails))));
-    clearTimeout(Mq.retry);
-    Mq.retry = setTimeout(relayConnect, wait);
+    l.fails++;
+    const wait = Math.min(12000, Math.round(900 * Math.pow(1.6, Math.min(6, l.fails))));
+    clearTimeout(l.retry);
+    l.retry = setTimeout(function () { connectLink(l); }, wait);
   }
-  function relayPacket(b) {
+  function sendOn(l, m, retain) {
+    if (!l.ws || l.state !== "live") return false;
+    try {
+      l.ws.send(pkt(retain ? 0x31 : 0x30,
+        encStr(Mq.topic).concat(Array.from(new TextEncoder().encode(JSON.stringify(m))))));
+      return true;
+    } catch (e) { return false; }
+  }
+  function linkPacket(l, b) {
     const type = b[0] >> 4;
     if (type === 2) {
-      if (b[3] !== 0) { relayLost(); return; }
-      Mq.fails = 0;
-      setConn("live");
-      const ws = Mq.ws;
+      if (b[3] !== 0) { linkLost(l); return; }
+      l.fails = 0;
+      l.state = "live";
+      refreshConn();
+      const ws = l.ws;
       if (!ws) return;
       try {
-        ws.send(pkt(0x82, [0, 7].concat(encStr(Mq.topic), [0])));
-        relaySend({ t: "hi", by: clientId() }, false);
-        if (Mq.outbox) { relaySend(Mq.outbox, true); Mq.outbox = null; }
-      } catch (e) { relayLost(); return; }
-      clearTimeout(Mq.openTimer);
-      clearTimeout(Mq.quiet);
-      /* joined a room that says nothing: the other end may be live on the next
-         broker in the list — walk over and say hello again */
-      Mq.quiet = setTimeout(function () {
-        if (!Mq.want || Mq.state !== "live" || Mq.heard > 0 || Mq.rotations >= 2 || !S.waiting) return;
-        Mq.rotations++;
-        const old = Mq.ws;
-        Mq.ws = null;
-        if (old) { try { old.close(); } catch (e) {} }
-        Mq.broker = (Mq.broker + 1) % BROKERS.length;
-        relayConnect();
-      }, 4500);
-      clearTimeout(Mq.ping);
-      Mq.ping = setTimeout(function ping() {
-        if (Mq.ws && Mq.state === "live") {
-          try { Mq.ws.send(new Uint8Array([0xC0, 0])); } catch (e) {}
-          Mq.ping = setTimeout(ping, 20000);
+        ws.send(pkt(0x82, [0, 7].concat(encStr(Mq.topic), [0])));    /* subscribe */
+        sendOn(l, { t: "hi", by: clientId() }, false);
+        /* this broker gets our snapshot too, retained, so whoever joins here finds it */
+        if (S.state) sendOn(l, { t: "s", st: S.state, by: clientId() }, true);
+      } catch (e) { linkLost(l); return; }
+      clearTimeout(l.openTimer);
+      clearTimeout(l.ping);
+      l.ping = setTimeout(function ping() {
+        if (l.ws && l.state === "live") {
+          try { l.ws.send(new Uint8Array([0xC0, 0])); } catch (e) {}
+          l.ping = setTimeout(ping, 20000);
         }
       }, 20000);
     } else if (type === 3) {
@@ -759,12 +807,9 @@
     }
   }
   function relaySend(m, retain) {
-    if (!Mq.ws || Mq.state !== "live") { if (retain) Mq.outbox = m; return false; }
-    try {
-      Mq.ws.send(pkt(retain ? 0x31 : 0x30,
-        encStr(Mq.topic).concat(Array.from(new TextEncoder().encode(JSON.stringify(m))))));
-      return true;
-    } catch (e) { if (retain) Mq.outbox = m; return false; }
+    let any = false;
+    Mq.links.forEach(function (l) { if (sendOn(l, m, retain)) any = true; });
+    return any;
   }
   function publishState(delay) {
     if (S.mode !== "remote" || !S.room || !S.state) return;
@@ -780,7 +825,6 @@
     if (!m || typeof m !== "object") return;
     if (m.by && m.by === clientId()) return;
     Mq.heard = (Mq.heard || 0) + 1;
-    clearTimeout(Mq.quiet);
     if (m.t === "hi") {
       if (S.state && Core.progress(S.state) > 0) publishState(150);
       return;
@@ -989,7 +1033,7 @@
         phase: S.phase, mode: S.mode, room: S.room, side: S.side, removed: S.removed.slice(),
         sel: S.sel, targets: S.targets.slice(), promo: S.promo, conn: Mq.state, waiting: S.waiting,
         me: meSide(), flip: S.flip, thinking: S.thinking, preset: S.presetId, fs: S.fs,
-        broker: BROKERS[Mq.broker % BROKERS.length]
+        broker: liveBroker()
       };
     },
     game: function () { return S.state ? JSON.parse(JSON.stringify(S.state)) : null; },
@@ -1028,7 +1072,7 @@
         boardH: Math.round($("board").getBoundingClientRect().height)
       };
     },
-    core: Core, themes: THEMES, brokers: BROKERS,
+    core: Core, themes: THEMES, brokers: BROKERS, pieceSvg: pieceSvg,
     onSquare: onSquare, play: playUci, playLocal: playLocal, playRemote: playRemote,
     enterSetup: enterSetup, rematch: rematch, doResign: doResign, flip: flip, askHint: askHint,
     setSide: setSide, applyPreset: applyPreset, randomHandicap: randomHandicap, setNames: setNames,
