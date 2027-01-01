@@ -628,6 +628,7 @@ const BOARD_VS_CORE = `
     eq("the switch is a pressed button", sn.d.soundPressed, "true");
     const snBase = sn.snd.count;
     eq("starting a fresh game makes no sound of its own", sn.snd.count, snBase);
+    eq("Export PGN waits until there is a move", await J(api, "return document.getElementById('btnPgn').disabled;"), true);
 
     /* a real click on a real square */
     await clickSq(api, "e2");
@@ -661,7 +662,7 @@ const BOARD_VS_CORE = `
     await sleep(120);
     eq("no sound while it is switched off", await J(api, "return window.EVENUP.sound().count;"), quietCount);
     eq("the move itself still happened", await J(api, "return window.EVENUP.game().mv.length;"), 6);
-    eq("the setting is written down", await J(api, "return localStorage.getItem('evenup.sound');"), "off");
+    check("the setting is written down as JSON with sound off", /"on":false/.test(await J(api, "return localStorage.getItem('evenup.sound');")), await J(api, "return localStorage.getItem('evenup.sound');"));
 
     /* it survives a reload */
     check("reload keeps the app ready", (await reloadReady(api)) === true);
@@ -684,6 +685,114 @@ const BOARD_VS_CORE = `
     check("the checkmate figure is multi-tone (four struck tones and a held root)", sn.snd.plan >= 5, String(sn.snd.plan));
     check("an audio context is really running in the page", (await J(api, "return window.EVENUP.sound().ctx;")) !== "none", await J(api, "return window.EVENUP.sound().ctx;"));
     check("no console errors after the sound checks", appErrors(api).length === 0, appErrors(api).slice(0, 3).join(" | "));
+
+    /* ---------------- PGN export ---------------- */
+    sn = await J(api, "const h=window.EVENUP; return {pgn:h.pgn(), name:h.pgnFileName(), dis:document.getElementById('btnPgn').disabled, mv:h.game().mv.length, label:document.getElementById('btnPgn').textContent};");
+    eq("the game on the board is four moves long", sn.mv, 4);
+    eq("the button is labelled Export PGN", sn.label, "Export PGN");
+    eq("Export PGN is enabled once a game has moves", sn.dis, false);
+    check("the PGN names the event, both players and the result",
+      /\[Event "EVEN UP"\]/.test(sn.pgn) && /\[White "Schlibbs"\]/.test(sn.pgn) && /\[Black "Nate"\]/.test(sn.pgn) && /\[Result "0-1"\]/.test(sn.pgn),
+      sn.pgn.split("\n").slice(0, 9).join(" / "));
+    check("the PGN carries today's date", /\[Date "\d{4}\.\d{2}\.\d{2}"\]/.test(sn.pgn), sn.pgn.split("\n")[2]);
+    check("the movetext is the game in SAN, ending in the result", /1\. f3 e5 2\. g4 Qh4# 0-1/.test(sn.pgn), sn.pgn.split("\n\n")[1]);
+    check("a finished game is normal termination", /\[Termination "normal"\]/.test(sn.pgn), sn.pgn.split("\n")[7]);
+    check("a standard start needs no SetUp header", !/\[SetUp /.test(sn.pgn) && !/\[FEN /.test(sn.pgn), sn.pgn.split("\n")[7]);
+    check("the filename is even-up-<players>-<date>.pgn", /^even-up-.*schlibbs.*\.pgn$/.test(sn.name), sn.name);
+
+    /* the download itself: a blob and an <a download>, never a new tab */
+    const dl = JSON.parse(await J(api, `
+      const seen = [];
+      const realCreate = URL.createObjectURL;
+      const realClick = HTMLAnchorElement.prototype.click;
+      URL.createObjectURL = function (b) { seen.push({ kind: "blob", size: b.size, type: b.type }); return realCreate.call(URL, b); };
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download) seen.push({ kind: "a", dl: this.download, href: String(this.href).slice(0, 5) });
+        else realClick.call(this);
+      };
+      let ok = false, err = "";
+      try { ok = window.EVENUP.exportPgn(); } catch (e) { err = String(e); }
+      URL.createObjectURL = realCreate;
+      HTMLAnchorElement.prototype.click = realClick;
+      return JSON.stringify({ ok: ok, err: err, seen: seen, toast: window.EVENUP.dom().toast });
+    `));
+    check("Export PGN builds a blob and clicks a download link", dl.ok === true && dl.seen.length >= 2, JSON.stringify(dl));
+    check("the blob is typed as a PGN document with the game in it", dl.seen[0].type.indexOf("pgn") >= 0 && dl.seen[0].size > 80, JSON.stringify(dl.seen[0]));
+    check("the link carries the .pgn filename", /^even-up-.*\.pgn$/.test(dl.seen[1].dl || ""), JSON.stringify(dl.seen[1]));
+    eq("and it is a blob link, not a navigation", dl.seen[1].href, "blob:");
+    check("the export says so on screen", /Saved even-up-.*\.pgn/.test(dl.toast), dl.toast);
+
+    /* a handicap game carries SetUp + FEN, which is what makes it replayable elsewhere */
+    await J(api, "const h=window.EVENUP; h.enterSetup(true); document.querySelector('[data-preset=\"qrb\"]').click(); h.setNames('Schlibbs','Nate'); h.playLocal(); h.play('e2e4'); return 1;");
+    await sleep(200);
+    sn = await J(api, "const h=window.EVENUP; return {pgn:h.pgn(), fen:h.game().fen, dis:document.getElementById('btnPgn').disabled};");
+    check("a handicap game exports with SetUp 1 and the FEN it started from",
+      /\[SetUp "1"\]/.test(sn.pgn) && sn.pgn.indexOf('[FEN "' + sn.fen + '"]') >= 0 && sn.fen !== "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      sn.pgn.split("\n").slice(7, 11).join(" / "));
+    eq("Export PGN is enabled for the new game too", sn.dis, false);
+
+    /* ---------------- sound settings: per-event switches and volume ---------------- */
+    console.log("\n-- sound settings --");
+    await clickBtn(api, "btnSoundCfg");
+    sn = await J(api, `
+      const h = window.EVENUP;
+      return {
+        hidden: document.getElementById('soundPanel').hidden,
+        expanded: document.getElementById('btnSoundCfg').getAttribute('aria-expanded'),
+        boxes: document.querySelectorAll('#sndEvents input[type=checkbox]').length,
+        checked: [...document.querySelectorAll('#sndEvents input:checked')].map(e => e.getAttribute('data-snd')).join(','),
+        labels: [...document.querySelectorAll('#sndEvents label')].map(e => e.textContent).join(','),
+        master: document.getElementById('sndMaster').checked,
+        vol: document.getElementById('sndVol').value, volOut: document.getElementById('sndVolOut').textContent,
+        snd: h.sound()
+      };
+    `);
+    eq("the Sound… button opens the settings panel", sn.hidden, false);
+    eq("the button reports the panel as expanded", sn.expanded, "true");
+    eq("one switch per sound, built from the core's list", sn.boxes, 7);
+    eq("every sound starts switched on", sn.checked, "move,capture,check,promote,mate,draw,resign");
+    eq("the switches are named in plain words", sn.labels, "Moves,Captures,Checks,Promotions,Checkmate,Draw,Resign");
+    eq("the panel's master box agrees with the button", sn.master, true);
+    eq("the volume slider starts at 70", sn.vol, "70");
+    eq("the volume readout says 70%", sn.volOut, "70%");
+    await api.screenshot(path.join(SHOTS, "desktop-sound.png"), { fullPage: true });
+
+    /* one sound off, the rest still on */
+    await J(api, "document.getElementById('snd_move').click(); return 1;");
+    await sleep(140);
+    sn = await J(api, "return window.EVENUP.sound();");
+    eq("unticking Moves switches that sound off", sn.ev.move, false);
+    check("and leaves every other sound on", sn.ev.capture === true && sn.ev.check === true && sn.ev.mate === true, JSON.stringify(sn.ev));
+    const sndC0 = await J(api, "return window.EVENUP.sound().count;");
+    await J(api, "window.EVENUP.play('d7d5'); return 1;");
+    await sleep(110);
+    eq("a quiet move is silent while Moves is off", await J(api, "return window.EVENUP.sound().count;"), sndC0);
+    await J(api, "window.EVENUP.play('e4d5'); return 1;");
+    await sleep(110);
+    sn = await J(api, "return window.EVENUP.sound();");
+    eq("a capture still sounds", sn.last, "capture");
+    eq("and only that one was counted", sn.count, sndC0 + 1);
+
+    /* volume */
+    await J(api, "const el=document.getElementById('sndVol'); el.value='40'; el.dispatchEvent(new Event('input',{bubbles:true})); return 1;");
+    await sleep(140);
+    eq("the slider sets the volume", await J(api, "return window.EVENUP.sound().vol;"), 40);
+    eq("the readout follows the slider", await J(api, "return document.getElementById('sndVolOut').textContent;"), "40%");
+    eq("the master gain follows the volume (0.9 x 0.40)", await J(api, "return window.EVENUP.sound().gain;"), 0.36);
+
+    /* the whole lot is remembered */
+    const savedSnd = await J(api, "return localStorage.getItem('evenup.sound');");
+    check("settings are stored as one JSON object", /"vol":40/.test(savedSnd) && /"move":false/.test(savedSnd) && /"on":true/.test(savedSnd), savedSnd);
+    check("reload keeps the app ready", (await reloadReady(api)) === true);
+    sn = await J(api, "return window.EVENUP.sound();");
+    eq("after a reload sound is still on", sn.on, true);
+    eq("after a reload the volume is still 40", sn.vol, 40);
+    eq("after a reload Moves is still off", sn.ev.move, false);
+    check("after a reload the other sounds are still on", sn.ev.capture === true && sn.ev.mate === true, JSON.stringify(sn.ev));
+    eq("the panel is closed again after a reload", sn.open, false);
+    eq("restoring the game after a reload is silent", sn.count, 0);
+    check("no console errors after the PGN and settings checks", appErrors(api).length === 0, appErrors(api).slice(0, 3).join(" | "));
+
 
     /* ---------------- screenshots for review ---------------- */
     await J(api, "try{localStorage.removeItem('evenup.v1');}catch(e){} return true;");

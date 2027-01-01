@@ -161,6 +161,17 @@
   .btn.danger { color: var(--bad); }
   .btn.small { padding: 6px 10px; font-size: 13px; min-height: 34px; }
   #btnSound[aria-pressed="true"] { border-color: var(--accent); color: var(--accent2); }
+  #btnSoundCfg[aria-expanded="true"] { border-color: var(--accent); color: var(--accent2); }
+
+  /* sound settings: a small panel under the control row, so it is reachable in full screen too */
+  #soundPanel { margin-top: 8px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .sndrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 8px; }
+  .sndchk { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; cursor: pointer; min-height: 32px; }
+  .sndchk input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+  .sndvol { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-left: auto; }
+  .sndvol input { width: 130px; accent-color: var(--accent); cursor: pointer; }
+  .sndvol b { font-family: var(--mono); font-size: 12.5px; color: var(--ink); font-weight: 600; min-width: 38px; text-align: right; }
+  .sndgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2px 14px; }
   select.sel { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-height: 40px; cursor: pointer; max-width: 100%; }
   #resignConfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--bad); border-radius: 10px; font-size: 13px; }
 
@@ -279,8 +290,18 @@
       <button class="btn" id="btnHint" type="button">Hint</button>
       <button class="btn" id="btnFlip" type="button">Flip</button>
       <button class="btn" id="btnSound" type="button" aria-pressed="true" title="Move sounds, synthesised in the page">Sound on</button>
+      <button class="btn" id="btnSoundCfg" type="button" aria-expanded="false" aria-controls="soundPanel" title="Choose which sounds play, and how loud">Sound&hellip;</button>
+      <button class="btn" id="btnPgn" type="button" title="Download this game as a PGN file">Export PGN</button>
       <button class="btn danger" id="btnResign" type="button">Resign</button>
       <button class="btn" id="btnNew" type="button">New game</button>
+    </div>
+    <div id="soundPanel" hidden role="group" aria-label="Sound settings">
+      <div class="sndrow">
+        <label class="sndchk"><input type="checkbox" id="sndMaster"><span>Sound</span></label>
+        <label class="sndvol"><span>Volume</span><input type="range" id="sndVol" min="0" max="100" step="10" value="70" aria-label="Sound volume"><b id="sndVolOut">70%</b></label>
+      </div>
+      <div class="sndgrid" id="sndEvents"></div>
+      <p class="note" style="margin:8px 0 0">Ticking a sound plays it once. Everything is synthesised in this page &mdash; no audio files.</p>
     </div>
     <div id="resignConfirm" hidden>
       <span>Resign this game?</span>

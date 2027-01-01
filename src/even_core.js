@@ -311,6 +311,76 @@ function EvenCoreFactory(CH) {
     return { state: adopted ? remote : local, adopted: adopted };
   }
 
+  /* ---------------- PGN export ----------------
+     A plain PGN: the seven-tag roster, SetUp/FEN when the game did not start
+     from the standard position (every handicap game), SAN movetext numbered
+     from the FEN's move counter, and the result. Nothing is fetched or looked
+     up; the header date is handed in so the core stays pure. */
+  const PGN_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+  function pgnResult(st) {
+    const s = st || {};
+    if (s.kind === "checkmate" || s.kind === "resign") return s.winner === "w" ? "1-0" : "0-1";
+    if (s.kind === "draw" || s.kind === "stalemate") return "1/2-1/2";
+    return "*";
+  }
+
+  function pgn(state, opt) {
+    const s = normalizeState(state);
+    if (!s) return "";
+    const v = view(s);
+    if (!v.ok) return "";
+    const o = opt || {};
+    const esc = function (x) {
+      return String(x == null ? "" : x).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ").trim();
+    };
+    const date = /^\d{4}\.\d{2}\.\d{2}$/.test(String(o.date || "")) ? o.date : "????.??.??";
+    const result = pgnResult(v.status);
+    const tags = [
+      ["Event", o.event || "EVEN UP"],
+      ["Site", o.site || "even-up"],
+      ["Date", date],
+      ["Round", o.round || "-"],
+      ["White", s.wn || "White"],
+      ["Black", s.bn || "Black"],
+      ["Result", result]
+    ];
+    if (s.fen !== PGN_START) {
+      tags.push(["SetUp", "1"]);
+      tags.push(["FEN", s.fen]);
+    }
+    tags.push(["Termination", v.status.kind === "play" || v.status.kind === "broken" ? "unterminated" : "normal"]);
+    const head = tags.map(function (t) { return "[" + t[0] + ' "' + esc(t[1]) + '"]'; }).join("\n");
+
+    const words = [];
+    const parts = s.fen.split(" ");
+    const whiteFirst = (parts[1] || "w") !== "b";
+    let moveNo = parseInt(parts[5], 10) || 1;
+    v.sans.forEach(function (san, i) {
+      const whiteMove = whiteFirst ? i % 2 === 0 : i % 2 === 1;
+      if (whiteMove) {
+        if (!whiteFirst && i === 0) words.push(moveNo + "...");
+        else words.push(moveNo + ".");
+        words.push(san);
+        if (!whiteFirst) moveNo++;
+      } else {
+        if (i === 0) words.push(moveNo + "...");
+        words.push(san);
+        if (whiteFirst) moveNo++;
+      }
+    });
+    words.push(result);
+    const lines = [];
+    let line = "";
+    words.forEach(function (w) {
+      if (!line) line = w;
+      else if ((line + " " + w).length > 79) { lines.push(line); line = w; }
+      else line += " " + w;
+    });
+    if (line) lines.push(line);
+    return head + "\n\n" + lines.join("\n") + "\n";
+  }
+
   /* ---------------- presets and random handicaps ---------------- */
   const PRESETS = [
     { id: "even", label: "Even armies", take: [] },
@@ -379,6 +449,7 @@ function EvenCoreFactory(CH) {
   return {
     WHITE, BLACK, VALUE, TYPE_NAME, INITIAL, ARMY, ORDER, PRESETS,
     SOUND_EVENTS, soundPlan, soundEvent,
+    PGN_START, pgnResult, pgn,
     other, colorOf, placeSq, cleanName, points,
     buildFen, placementMap, removedFromFen, materialOf,
     newState, normalizeState, replay, statusOf, view,

@@ -11,14 +11,21 @@ One `index.html`, zero dependencies, no build step for what ships, no server, no
 - **Vector pieces, not font glyphs.** The board draws inline SVG silhouettes filled from the theme's piece tokens. Unicode chess glyphs come from whatever font the OS falls back to — on a Chromebook the pawn came from a different face than the rest and drew huge, and the solid-glyph trick that separates white from black washed out into one grey. Every platform now draws the same board.
 - **Three ways to play**: pass & play on one device, a live room across two devices, or a link you send after each move.
 - **Hint** — asks the built-in engine (Web Worker) for a move and highlights it. Never plays it for you.
-- **Sound, with a switch.** Move, capture, check, promotion, resignation, draw — and a four-tone
-  rising figure with a held root for checkmate. Every effect is synthesised in the page with
-  WebAudio (no audio files, nothing downloaded): a tone for the piece plus a band-passed noise
-  knock for it landing. The **Sound on / Sound off** button in the control row turns it off and the
-  choice is remembered per browser; a move arriving from the other device sounds too, because the
-  sound is decided from the same view model as the board. Restoring a game or opening a link is
-  silent, and the audio context is unlocked on the first pointer press so a browser's autoplay
-  policy never swallows the first move.
+- **Sound, with a switch — and settings.** Move, capture, check, promotion, resignation, draw — and
+  a four-tone rising figure with a held root for checkmate. Every effect is synthesised in the page
+  with WebAudio (no audio files, nothing downloaded): a tone for the piece plus a band-passed noise
+  knock for it landing. **Sound on / Sound off** mutes everything in one click; **Sound…** opens a
+  small panel with a switch per sound (Moves, Captures, Checks, Promotions, Checkmate, Draw, Resign)
+  and a volume slider — ticking a sound plays it once so you hear what you chose. All of it is
+  remembered per browser as one JSON object. A move arriving from the other device sounds too,
+  because the sound is decided from the same view model as the board; restoring a game or opening a
+  link is silent, and the audio context is unlocked on the first pointer press so a browser's
+  autoplay policy never swallows the first move.
+- **Export PGN.** One click downloads the game as a `.pgn` file — seven-tag roster, both names, the
+  result and termination, `SetUp "1"` + `FEN` for any handicap start (so it replays correctly in
+  lichess, chess.com, Stockfish or anything else), SAN movetext numbered from the position's own
+  move counter and wrapped at 80 columns. Built in the page from the same view model; the file is
+  named `even-up-<players>-<date>.pgn`. The button waits until there is a move to export.
 - **Full screen** — one click puts the board over the whole window (real browser full screen where
   allowed, a fill-the-viewport fallback where it is not). The status line, Hint/Flip/Resign and an
   *Exit full screen* button stay on a strip underneath; Esc leaves, and the board keeps working at
@@ -63,8 +70,8 @@ Open the page, take pieces off, then:
 ## Gates
 
 ```bash
-node scripts/verify_app.js      # tier 1: 297 assertions, Node only
-node scripts/browser_check.js   # tier 2: 343 assertions, real Chrome over CDP
+node scripts/verify_app.js      # tier 1: 346 assertions, Node only
+node scripts/browser_check.js   # tier 2: 385 assertions, real Chrome over CDP
 npm run verify:all
 ```
 
@@ -77,13 +84,20 @@ Tier 1 also refuses to ship a chess font glyph (the page must contain no U+2654�
 six silhouettes must be present as inline SVG), and checks every sound plan: bounded voices, the
 checkmate figure's four rising tones landing on a held root, a capture lower and heavier than a
 quiet move, and which sound each kind of position change calls for (checkmate outranking the move
-that made it, the same position again silent).
+that made it, the same position again silent). It builds PGNs and checks them: tags, escaping of
+quotes and backslashes in names, `SetUp`/`FEN` for handicap starts and none for a standard one,
+the `1...` ellipsis form when Black moves first, results for mate both ways, resignation, stalemate,
+threefold and the fifty-move rule, 80-column wrapping that loses no move, and that a date which is
+not a date degrades to `????.??.??`.
 
 Tier 2 drives real Chrome: real mouse clicks on the squares, the handicap flow, promotion bar,
 resign/rematch, checkmate, the pieces (32 inline SVG, six kinds, one box size, no text that a font
 could resize), **sound** (the switch, a real move ticking, a capture sounding lower, check, the
 checkmate figure firing on a real fool's mate, silence when switched off, the setting surviving a
-reload), **full screen** (a trusted click, the header stepping aside, the board
+reload), **sound settings** (seven switches built from the core's list, unticking Moves silences a
+quiet move while a capture still sounds, the volume slider moving the master gain, everything
+surviving a reload), **PGN** (the exported text, the blob and the `<a download>` the button really
+clicks, and `SetUp`/`FEN` on a handicap game), **full screen** (a trusted click, the header stepping aside, the board
 growing to the short side of the window, a move played at that size, a 390 px pass, exit by button
 and by Esc, and the exact restoration of the normal layout), the link fallback with nobody in the
 room, **two separate browsers in one live room** (both directions), a stale link catching up,

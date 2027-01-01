@@ -536,6 +536,93 @@ check("sound has a switch that is remembered per browser", /LS_SOUND = "evenup\.
 check("the switch is an accessible pressed button", /id="btnSound"[^>]*aria-pressed="true"/.test(html));
 check("audio is unlocked on a gesture (autoplay policy)", /addEventListener\("pointerdown"[\s\S]{0,80}unlockSound/.test(domSrc));
 
+/* ---------------- 12. PGN export ---------------- */
+console.log("\n== 12. PGN ==");
+const mkPgn = (mv, removed, names, opt) => Core.pgn(Core.newState({
+  fen: Core.buildFen(removed || []), mv: mv || [],
+  wn: names ? names[0] : "Alice", bn: names ? names[1] : "Bob", host: "w", hostId: "pabc"
+}), opt);
+const tagOf = (pgn, k) => { const m = pgn.match(new RegExp("\\[" + k + ' "((?:[^"\\\\]|\\\\.)*)"\\]')); return m ? m[1] : null; };
+const movesOf = (pgn) => pgn.split("\n\n")[1].replace(/\s+/g, " ").trim();
+
+const pEven = mkPgn(["e2e4", "e7e5", "g1f3"], [], null, { date: "2026.12.29", site: "nwfella.github.io/even-up/" });
+check("PGN has a tag section and a movetext section", /\A|^\[Event /.test(pEven) && pEven.indexOf("\n\n") > 0, pEven.slice(0, 40));
+eq("PGN: Event", tagOf(pEven, "Event"), "EVEN UP");
+eq("PGN: Site comes from the caller", tagOf(pEven, "Site"), "nwfella.github.io/even-up/");
+eq("PGN: Date as handed in", tagOf(pEven, "Date"), "2026.12.29");
+eq("PGN: Round", tagOf(pEven, "Round"), "-");
+eq("PGN: White", tagOf(pEven, "White"), "Alice");
+eq("PGN: Black", tagOf(pEven, "Black"), "Bob");
+eq("PGN: an unfinished game has result *", tagOf(pEven, "Result"), "*");
+eq("PGN: an unfinished game is unterminated", tagOf(pEven, "Termination"), "unterminated");
+eq("PGN: SAN movetext with move numbers", movesOf(pEven), "1. e4 e5 2. Nf3 *");
+eq("PGN: no SetUp/FEN for a standard start", /\[SetUp /.test(pEven) + "/" + /\[FEN /.test(pEven), "false/false");
+check("PGN: ends with a newline", /\n$/.test(pEven));
+check("PGN: every line is 80 characters or fewer", pEven.split("\n").every((l) => l.length <= 80), String(Math.max.apply(null, pEven.split("\n").map((l) => l.length))));
+eq("PGN: a date that is not a date degrades to unknown", tagOf(mkPgn(["e2e4"], [], null, { date: "yesterday" }), "Date"), "????.??.??");
+
+const pHand = mkPgn(["e2e4", "e7e5"], ["d1", "a1", "h1"], null, { date: "2026.12.29" });
+eq("PGN: a handicap game is SetUp 1", tagOf(pHand, "SetUp"), "1");
+eq("PGN: the handicap FEN travels in the header", tagOf(pHand, "FEN"), Core.buildFen(["d1", "a1", "h1"]));
+eq("PGN: its moves are written from that position", movesOf(pHand), "1. e4 e5 *");
+
+const pMate = mkPgn(["f2f3", "e7e5", "g2g4", "d8h4"], [], null, { date: "2026.12.29" });
+eq("PGN: mate for Black is 0-1", tagOf(pMate, "Result"), "0-1");
+eq("PGN: the mating move keeps its hash and the result follows", movesOf(pMate), "1. f3 e5 2. g4 Qh4# 0-1");
+eq("PGN: a finished game is normal termination", tagOf(pMate, "Termination"), "normal");
+const pMateW = mkPgn(["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"], [], null, { date: "2026.12.29" });
+eq("PGN: scholar's mate for White is 1-0", tagOf(pMateW, "Result"), "1-0");
+eq("PGN: the scholar's mate move carries its hash", movesOf(pMateW), "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0");
+
+const pResign = Core.pgn(Core.normalizeState(Object.assign({}, Core.newState({ fen: START, mv: ["e2e4"], wn: "Alice", bn: "Bob" }), { res: "b" })), { date: "2026.12.29" });
+eq("PGN: resignation hands the result to the other side", tagOf(pResign, "Result"), "1-0");
+eq("PGN: resignation movetext ends in the result", movesOf(pResign), "1. e4 1-0");
+
+const pStale = mkPgn([], [], null, { date: "2026.12.29" });
+eq("PGN: stalemate gives 1/2-1/2", Core.pgnResult({ kind: "stalemate" }), "1/2-1/2");
+eq("PGN: a stalemated position exports a finished draw", tagOf(mkPgn([], [], null, { date: "2026.12.29" }) && Core.pgn(Core.newState({ fen: "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", wn: "A", bn: "B" }), { date: "2026.12.29" }), "Result"), "1/2-1/2");
+eq("PGN: threefold gives 1/2-1/2", Core.pgnResult({ kind: "draw", why: "threefold repetition" }), "1/2-1/2");
+eq("PGN: a game not yet started has no moves", movesOf(pStale), "*");
+eq("PGN: a game not yet started is unterminated", tagOf(pStale, "Termination"), "unterminated");
+
+/* names are the only free text in a PGN header: quotes and backslashes must be escaped */
+const pQuote = mkPgn(["e2e4"], [], ['Sch"libbs', "Nate\\1"], { date: "2026.12.29" });
+eq("PGN: a quote in a name is escaped", tagOf(pQuote, "White"), 'Sch\\"libbs');
+eq("PGN: a backslash in a name is escaped", tagOf(pQuote, "Black"), "Nate\\\\1");
+const pUni = mkPgn(["e2e4"], [], ["Ünïcode 名前", "Bob"], { date: "2026.12.29" });
+eq("PGN: unicode names survive", tagOf(pUni, "White"), "Ünïcode 名前");
+
+/* a long game wraps, and keeps wrapping right */
+const many = [];
+for (let i = 0; i < 12; i++) many.push("g1f3", "g8f6", "f3g1", "f6g8");
+const pLong = mkPgn(many, [], null, { date: "2026.12.29" });
+const longLines = pLong.split("\n\n")[1].split("\n");
+check("PGN: a long game wraps onto several lines", longLines.length > 1, String(longLines.length));
+check("PGN: wrapped lines stay under 80 columns", longLines.every((l) => l.length <= 80), String(Math.max.apply(null, longLines.map((l) => l.length))));
+eq("PGN: wrapping does not lose a move", pLong.split("\n\n")[1].replace(/\s+/g, " ").trim().split(" ").filter((t) => !/^\d+\.+$/.test(t) && !/^(\*|1-0|0-1|1\/2-1\/2)$/.test(t)).length, many.length);
+eq("PGN: a long knight shuffle ends in a threefold draw", tagOf(pLong, "Result"), "1/2-1/2");
+eq("PGN: fifty-move rule draw is 1/2-1/2", Core.pgnResult({ kind: "draw", why: "fifty-move rule" }), "1/2-1/2");
+
+/* black to move in the start FEN: the numbering uses the ellipsis form */
+const pBlack = Core.pgn(Core.newState({ fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", mv: ["e7e5", "e2e4"], wn: "A", bn: "B" }), { date: "2026.12.29" });
+eq("PGN: a position where Black moves first uses 1... for the first move", movesOf(pBlack), "1... e5 1. e4 *");
+
+eq("PGN: an unreadable position exports nothing", Core.pgn({ fen: "nonsense", mv: [] }), "");
+eq("PGN: nothing at all exports nothing", Core.pgn(null), "");
+
+/* static: the page has a download button, and it is a real download, not a new tab */
+check("the page offers an Export PGN button", /id="btnPgn"[^>]*>Export PGN</.test(html));
+check("export builds a PGN from the core and downloads it as a file", /Core\.pgn\(S\.state, \{/.test(domSrc) && /a\.download = name/.test(domSrc) && /URL\.createObjectURL/.test(domSrc));
+check("the download has a .pgn filename", /"\.pgn"/.test(domSrc));
+check("export is off until there is a move to export", /btnPgn"\)\.disabled = /.test(domSrc));
+
+/* sound is configurable: per-event switches and a volume, in a panel the page builds */
+check("the sound panel is built from the core's own event list", /Core\.SOUND_EVENTS\.map\(/.test(domSrc) && /data-snd="/.test(domSrc));
+check("sound has a volume control wired to the master gain", /id="sndVol"/.test(html) && /Snd\.master\.gain\.value = 0\.9 \* \(Snd\.vol \/ 100\)/.test(domSrc));
+check("every sound event can be switched off on its own", /function soundOff\(ev\)/.test(domSrc) && /Snd\.ev\[ev\] = !!on/.test(domSrc));
+check("sound settings are stored as one object", /\{ on: Snd\.on, vol: Snd\.vol, ev: Snd\.ev \}/.test(domSrc));
+check("older on/off sound settings still read", /raw === "off"/.test(domSrc) && /raw === "on"/.test(domSrc));
+
 /* ---------------- summary ---------------- */
 console.log("\n=========================================");
 console.log("pass " + pass + "   fail " + fail);

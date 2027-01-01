@@ -135,12 +135,33 @@
      sound here too. Browsers only let audio start after a gesture, so the
      context is also unlocked on the first pointerdown anywhere on the page. */
   const LS_SOUND = "evenup.sound";
-  const Snd = { on: true, ctx: null, master: null, noise: null, key: "", prev: null, last: "", log: [], count: 0 };
+  const SND_LABEL = { move: "Moves", capture: "Captures", check: "Checks", promote: "Promotions", mate: "Checkmate", draw: "Draw", resign: "Resign" };
+  const Snd = { on: true, vol: 70, ev: {}, open: false, ctx: null, master: null, noise: null, key: "", prev: null, last: "", log: [], count: 0 };
+  /* The setting is one JSON blob: { on, vol, ev:{event:bool} }. Older builds wrote
+     the bare strings "on"/"off", which still read. */
   function loadSound() {
-    try { return localStorage.getItem(LS_SOUND) !== "off"; } catch (e) { return true; }
+    let raw = null;
+    try { raw = localStorage.getItem(LS_SOUND); } catch (e) { return; }
+    if (!raw) return;
+    if (raw === "off") { Snd.on = false; return; }
+    if (raw === "on") { Snd.on = true; return; }
+    try {
+      const o = JSON.parse(raw);
+      if (!o || typeof o !== "object") return;
+      Snd.on = o.on !== false;
+      const v = Number(o.vol);
+      Snd.vol = isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : 70;
+      if (o.ev && typeof o.ev === "object") {
+        Core.SOUND_EVENTS.forEach(function (k) { Snd.ev[k] = o.ev[k] !== false; });
+      }
+    } catch (e) {}
   }
-  function saveSound(on) {
-    try { localStorage.setItem(LS_SOUND, on ? "on" : "off"); } catch (e) {}
+  function saveSound() {
+    try { localStorage.setItem(LS_SOUND, JSON.stringify({ on: Snd.on, vol: Snd.vol, ev: Snd.ev })); } catch (e) {}
+  }
+  function soundOff(ev) { return Snd.ev[ev] === false; }
+  function applyGain() {
+    if (Snd.master) { try { Snd.master.gain.value = 0.9 * (Snd.vol / 100); } catch (e) {} }
   }
   function soundCtx() {
     if (Snd.ctx) return Snd.ctx;
@@ -149,7 +170,7 @@
     try {
       Snd.ctx = new AC();
       Snd.master = Snd.ctx.createGain();
-      Snd.master.gain.value = 0.7;
+      Snd.master.gain.value = 0.9 * (Snd.vol / 100);
       Snd.master.connect(Snd.ctx.destination);
       /* a fifth of a second of white noise, reused for every knock */
       const n = Math.floor(Snd.ctx.sampleRate * 0.2);
@@ -164,11 +185,13 @@
     const c = soundCtx();
     if (c && c.state === "suspended") { try { c.resume(); } catch (e) {} }
   }
-  function playSound(ev) {
+  function playSound(ev, force) {
+    if (!force && (!Snd.on || soundOff(ev))) return false;
     const plan = Core.soundPlan(ev);
     if (!plan.length) return false;
     const ctx = Snd.ctx || soundCtx();
     if (!ctx) return false;
+    applyGain();
     const t0 = ctx.currentTime + 0.02;
     plan.forEach(function (v) {
       const at = t0 + (v.t || 0) / 1000;
@@ -205,13 +228,95 @@
     if (Snd.log.length > 16) Snd.log.shift();
     return true;
   }
-  function soundOn() { return Snd.on; }
   function toggleSound() {
     Snd.on = !Snd.on;
-    saveSound(Snd.on);
-    if (Snd.on) { unlockSound(); playSound("move"); }   /* a tick so you hear it come back */
+    saveSound();
+    if (Snd.on) { unlockSound(); playSound("move", true); }   /* a tick so you hear it come back */
     render();
     return Snd.on;
+  }
+  function toggleSoundPanel() { Snd.open = !Snd.open; render(); return Snd.open; }
+  function setSound(ev, on) {
+    if (Core.SOUND_EVENTS.indexOf(ev) < 0) return;
+    Snd.ev[ev] = !!on;
+    saveSound();
+    if (on) { unlockSound(); playSound(ev, true); }      /* preview what you just turned on */
+    render();
+  }
+  function setVolume(v) {
+    const n = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    Snd.vol = n;
+    saveSound();
+    applyGain();
+    render();
+    return Snd.vol;
+  }
+  /* the per-event checkboxes are built once, from the core's own list */
+  function buildSoundPanel() {
+    const box = $("sndEvents");
+    if (!box || box.children.length) return;
+    box.innerHTML = Core.SOUND_EVENTS.map(function (ev) {
+      return '<label class="sndchk"><input type="checkbox" id="snd_' + ev + '" data-snd="' + ev + '"><span>' +
+        (SND_LABEL[ev] || ev) + "</span></label>";
+    }).join("");
+  }
+  function renderSoundPanel() {
+    const panel = $("soundPanel");
+    if (!panel) return;
+    panel.hidden = !Snd.open;
+    $("btnSoundCfg").setAttribute("aria-expanded", Snd.open ? "true" : "false");
+    $("sndMaster").checked = Snd.on;
+    Core.SOUND_EVENTS.forEach(function (ev) {
+      const cb = $("snd_" + ev);
+      if (cb) cb.checked = !soundOff(ev);
+    });
+    const vol = $("sndVol");
+    if (vol && +vol.value !== Snd.vol) vol.value = String(Snd.vol);
+    $("sndVolOut").textContent = Snd.vol + "%";
+  }
+
+  /* ---------------- PGN export ---------------- */
+  function pgnText() {
+    if (!S.state || S.phase !== "play") return "";
+    const d = new Date();
+    const p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    return Core.pgn(S.state, {
+      date: d.getFullYear() + "." + p2(d.getMonth() + 1) + "." + p2(d.getDate()),
+      site: (location.host || "even-up") + (location.pathname || "/"),
+      event: "EVEN UP"
+    });
+  }
+  function pgnFileName() {
+    const s = S.state || {};
+    const d = new Date();
+    const p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    const who = [s.wn || "white", s.bn || "black"].join(" vs ")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 44) || "game";
+    return "even-up-" + who + "-" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + ".pgn";
+  }
+  function exportPgn() {
+    const text = pgnText();
+    if (!text) { toast("No game to export yet."); return false; }
+    const name = pgnFileName();
+    try {
+      const blob = new Blob([text], { type: "application/x-chess-pgn" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.rel = "noopener";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {}
+      }, 1500);
+      toast("Saved " + name);
+      return true;
+    } catch (e) {
+      toast("This browser would not save the file.");
+      return false;
+    }
   }
 
   /* ---------------- who is who ---------------- */
@@ -340,6 +445,8 @@
     renderInvite();
     $("btnSound").textContent = Snd.on ? "Sound on" : "Sound off";
     $("btnSound").setAttribute("aria-pressed", Snd.on ? "true" : "false");
+    $("btnPgn").disabled = !(S.state && (S.state.mv || []).length);
+    renderSoundPanel();
     soundTick();
     $("btnFsExit").hidden = !S.fs;
     $("btnFs").hidden = inSetup;          /* setup is a side-card job; full screen is for play */
@@ -1108,6 +1215,20 @@
     $("btnResignYes").addEventListener("click", doResign);
     $("btnCopy").addEventListener("click", copyInvite);
     $("btnSound").addEventListener("click", toggleSound);
+    $("btnSoundCfg").addEventListener("click", toggleSoundPanel);
+    $("btnPgn").addEventListener("click", exportPgn);
+    $("sndMaster").addEventListener("change", function () {
+      Snd.on = !!$("sndMaster").checked;
+      saveSound();
+      if (Snd.on) { unlockSound(); playSound("move", true); }
+      render();
+    });
+    $("sndEvents").addEventListener("change", function (e) {
+      const ev = e.target && e.target.getAttribute ? e.target.getAttribute("data-snd") : "";
+      if (ev) setSound(ev, !!e.target.checked);
+    });
+    $("sndVol").addEventListener("input", function () { setVolume($("sndVol").value); });
+    $("sndVol").addEventListener("change", function () { unlockSound(); playSound("move", true); });
     document.addEventListener("pointerdown", function () { if (Snd.on) unlockSound(); }, { capture: true, passive: true });
     $("btnFs").addEventListener("click", toggleFs);
     $("btnFsExit").addEventListener("click", function () { setFs(false); });
@@ -1122,7 +1243,8 @@
     });
     window.addEventListener("resize", function () { if (S.fs) fitFs(); });
 
-    Snd.on = loadSound();
+    loadSound();
+    buildSoundPanel();
     const h = parseHash();
     if (h.room || h.state) {
       joinFromHash(h);
@@ -1200,10 +1322,14 @@
     setFs: setFs, toggleFs: toggleFs, toggleSound: toggleSound, playSound: playSound,
     sound: function () {
       return {
-        on: Snd.on, last: Snd.last, log: Snd.log.slice(), count: Snd.count,
+        on: Snd.on, vol: Snd.vol, ev: Object.assign({}, Snd.ev), open: Snd.open,
+        gain: Snd.master ? Math.round(Snd.master.gain.value * 100) / 100 : -1,
+        last: Snd.last, log: Snd.log.slice(), count: Snd.count,
         ctx: Snd.ctx ? Snd.ctx.state : "none", plan: Core.soundPlan(Snd.last).length
       };
     },
+    pgn: pgnText, exportPgn: exportPgn, pgnFileName: pgnFileName,
+    setSound: setSound, setVolume: setVolume, toggleSoundPanel: toggleSoundPanel,
     inviteUrl: inviteUrl, copyInvite: copyInvite, relayState: function () { return Mq.state; }
   };
 
