@@ -160,6 +160,7 @@
   .btn.primary:hover { background: var(--accent2); }
   .btn.danger { color: var(--bad); }
   .btn.small { padding: 6px 10px; font-size: 13px; min-height: 34px; }
+  #btnSound[aria-pressed="true"] { border-color: var(--accent); color: var(--accent2); }
   select.sel { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-height: 40px; cursor: pointer; max-width: 100%; }
   #resignConfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--bad); border-radius: 10px; font-size: 13px; }
 
@@ -277,6 +278,7 @@
     <div class="controls" id="playControls" hidden>
       <button class="btn" id="btnHint" type="button">Hint</button>
       <button class="btn" id="btnFlip" type="button">Flip</button>
+      <button class="btn" id="btnSound" type="button" aria-pressed="true" title="Move sounds, synthesised in the page">Sound on</button>
       <button class="btn danger" id="btnResign" type="button">Resign</button>
       <button class="btn" id="btnNew" type="button">New game</button>
     </div>

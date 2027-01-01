@@ -11,6 +11,14 @@ One `index.html`, zero dependencies, no build step for what ships, no server, no
 - **Vector pieces, not font glyphs.** The board draws inline SVG silhouettes filled from the theme's piece tokens. Unicode chess glyphs come from whatever font the OS falls back to — on a Chromebook the pawn came from a different face than the rest and drew huge, and the solid-glyph trick that separates white from black washed out into one grey. Every platform now draws the same board.
 - **Three ways to play**: pass & play on one device, a live room across two devices, or a link you send after each move.
 - **Hint** — asks the built-in engine (Web Worker) for a move and highlights it. Never plays it for you.
+- **Sound, with a switch.** Move, capture, check, promotion, resignation, draw — and a four-tone
+  rising figure with a held root for checkmate. Every effect is synthesised in the page with
+  WebAudio (no audio files, nothing downloaded): a tone for the piece plus a band-passed noise
+  knock for it landing. The **Sound on / Sound off** button in the control row turns it off and the
+  choice is remembered per browser; a move arriving from the other device sounds too, because the
+  sound is decided from the same view model as the board. Restoring a game or opening a link is
+  silent, and the audio context is unlocked on the first pointer press so a browser's autoplay
+  policy never swallows the first move.
 - **Full screen** — one click puts the board over the whole window (real browser full screen where
   allowed, a fill-the-viewport fallback where it is not). The status line, Hint/Flip/Resign and an
   *Exit full screen* button stay on a strip underneath; Esc leaves, and the board keeps working at
@@ -55,8 +63,8 @@ Open the page, take pieces off, then:
 ## Gates
 
 ```bash
-node scripts/verify_app.js      # tier 1: 244 assertions, Node only
-node scripts/browser_check.js   # tier 2: 316 assertions, real Chrome over CDP
+node scripts/verify_app.js      # tier 1: 297 assertions, Node only
+node scripts/browser_check.js   # tier 2: 343 assertions, real Chrome over CDP
 npm run verify:all
 ```
 
@@ -65,12 +73,17 @@ against the vendored engine, 128 back-rank handicap positions, the handicap FEN 
 result detection, the link codec (round trips, unicode names, hostile input), the merge rule, and
 the static packaging.
 
-Tier 1 also refuses to ship a chess font glyph: the page must contain no U+2654–U+265F, and all
-six silhouettes must be present as inline SVG.
+Tier 1 also refuses to ship a chess font glyph (the page must contain no U+2654–U+265F and all
+six silhouettes must be present as inline SVG), and checks every sound plan: bounded voices, the
+checkmate figure's four rising tones landing on a held root, a capture lower and heavier than a
+quiet move, and which sound each kind of position change calls for (checkmate outranking the move
+that made it, the same position again silent).
 
 Tier 2 drives real Chrome: real mouse clicks on the squares, the handicap flow, promotion bar,
 resign/rematch, checkmate, the pieces (32 inline SVG, six kinds, one box size, no text that a font
-could resize), **full screen** (a trusted click, the header stepping aside, the board
+could resize), **sound** (the switch, a real move ticking, a capture sounding lower, check, the
+checkmate figure firing on a real fool's mate, silence when switched off, the setting surviving a
+reload), **full screen** (a trusted click, the header stepping aside, the board
 growing to the short side of the window, a move played at that size, a 390 px pass, exit by button
 and by Esc, and the exact restoration of the normal layout), the link fallback with nobody in the
 room, **two separate browsers in one live room** (both directions), a stale link catching up,
@@ -85,7 +98,7 @@ contrast ratios, and zero console errors throughout.
 index.html            built artifact (committed, readable: core spliced in by markers)
 src/shell.html        markup + CSS with /*__CORE__*/ and /*__APP__*/ placeholders
 src/perft_core.js     vendored engine from ~/projects/perft, verbatim (MIT)
-src/even_core.js      handicap builder, replay, status, view model, link codec, merge rule
+src/even_core.js      handicap builder, replay, status, view model, link codec, merge rule, sound plans
 src/app.js            DOM layer + piece silhouettes + MQTT client (one link per broker) + hint worker
 build.js              splices src/ into index.html
 scripts/              verify_app.js (tier 1), browser_check.js + cdp.js (tier 2)

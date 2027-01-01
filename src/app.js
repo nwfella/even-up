@@ -129,6 +129,91 @@
     if (sel && sel.value !== id) sel.value = id;
   }
 
+  /* ---------------- sound: WebAudio synthesis, no files ----------------
+     Optional and remembered per browser. Move sounds are derived from the same
+     view model as everything else, so a move made on the other device makes a
+     sound here too. Browsers only let audio start after a gesture, so the
+     context is also unlocked on the first pointerdown anywhere on the page. */
+  const LS_SOUND = "evenup.sound";
+  const Snd = { on: true, ctx: null, master: null, noise: null, key: "", prev: null, last: "", log: [], count: 0 };
+  function loadSound() {
+    try { return localStorage.getItem(LS_SOUND) !== "off"; } catch (e) { return true; }
+  }
+  function saveSound(on) {
+    try { localStorage.setItem(LS_SOUND, on ? "on" : "off"); } catch (e) {}
+  }
+  function soundCtx() {
+    if (Snd.ctx) return Snd.ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      Snd.ctx = new AC();
+      Snd.master = Snd.ctx.createGain();
+      Snd.master.gain.value = 0.7;
+      Snd.master.connect(Snd.ctx.destination);
+      /* a fifth of a second of white noise, reused for every knock */
+      const n = Math.floor(Snd.ctx.sampleRate * 0.2);
+      const buf = Snd.ctx.createBuffer(1, n, Snd.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      Snd.noise = buf;
+    } catch (e) { Snd.ctx = null; return null; }
+    return Snd.ctx;
+  }
+  function unlockSound() {
+    const c = soundCtx();
+    if (c && c.state === "suspended") { try { c.resume(); } catch (e) {} }
+  }
+  function playSound(ev) {
+    const plan = Core.soundPlan(ev);
+    if (!plan.length) return false;
+    const ctx = Snd.ctx || soundCtx();
+    if (!ctx) return false;
+    const t0 = ctx.currentTime + 0.02;
+    plan.forEach(function (v) {
+      const at = t0 + (v.t || 0) / 1000;
+      const dur = Math.max(0.02, (v.d || 60) / 1000);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v.g || 0.1), at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      g.connect(Snd.master);
+      if (v.n) {
+        const src = ctx.createBufferSource();
+        src.buffer = Snd.noise;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = v.n;
+        bp.Q.value = 1.1;
+        src.connect(bp);
+        bp.connect(g);
+        src.start(at);
+        src.stop(at + dur + 0.02);
+      } else {
+        const o = ctx.createOscillator();
+        o.type = v.w || "sine";
+        o.frequency.setValueAtTime(v.f, at);
+        o.connect(g);
+        o.start(at);
+        o.stop(at + dur + 0.02);
+      }
+    });
+    if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
+    Snd.last = ev;
+    Snd.count++;
+    Snd.log.push(ev);
+    if (Snd.log.length > 16) Snd.log.shift();
+    return true;
+  }
+  function soundOn() { return Snd.on; }
+  function toggleSound() {
+    Snd.on = !Snd.on;
+    saveSound(Snd.on);
+    if (Snd.on) { unlockSound(); playSound("move"); }   /* a tick so you hear it come back */
+    render();
+    return Snd.on;
+  }
+
   /* ---------------- who is who ---------------- */
   function nameOf(side) {
     if (S.state) return side === "w" ? S.state.wn : S.state.bn;
@@ -253,6 +338,9 @@
     renderMoves();
     renderSetup();
     renderInvite();
+    $("btnSound").textContent = Snd.on ? "Sound on" : "Sound off";
+    $("btnSound").setAttribute("aria-pressed", Snd.on ? "true" : "false");
+    soundTick();
     $("btnFsExit").hidden = !S.fs;
     $("btnFs").hidden = inSetup;          /* setup is a side-card job; full screen is for play */
     $("btnFs").textContent = S.fs ? "Exit full screen" : "Full screen";
@@ -571,6 +659,34 @@
     commit(Core.normalizeState(Object.assign({}, S.state, { res: loser })));
   }
   function flip() { S.flip = !S.flip; render(); save(); }
+
+  /* One decision per render: compare the position we last saw with this one.
+     The first render after boot only records the key, so restoring a game or
+     opening a link is silent; a rematch (no moves) is silent too. */
+  function soundTick() {
+    const v = S.view;
+    if (!v || !v.ok || !S.state) return;
+    let pieces = 0;
+    for (const k in v.pieces) pieces++;
+    const sans = v.sans;
+    const sig = {
+      mv: (S.state.mv || []).length,
+      kind: v.status.kind,
+      check: !!v.status.check,
+      pieces: pieces,
+      promo: sans.length ? /[=]/.test(sans[sans.length - 1]) : false
+    };
+    const key = [sig.mv, sig.kind, sig.pieces].join(":");
+    if (Snd.key === "") { Snd.key = key; Snd.prev = sig; return; }
+    if (key === Snd.key) return;
+    const prev = Snd.prev || sig;
+    Snd.key = key;
+    Snd.prev = sig;
+    if (S.phase !== "play" || !Snd.on) return;
+    if (sig.mv === 0) return;
+    const ev = Core.soundEvent(prev, sig);
+    if (ev) playSound(ev);
+  }
 
   /* Full screen: the board fills the window and everything else steps aside.
      Two layers on purpose — the Fullscreen API where the browser allows it,
@@ -991,6 +1107,8 @@
     $("btnResignNo").addEventListener("click", function () { S.confirmResign = false; render(); });
     $("btnResignYes").addEventListener("click", doResign);
     $("btnCopy").addEventListener("click", copyInvite);
+    $("btnSound").addEventListener("click", toggleSound);
+    document.addEventListener("pointerdown", function () { if (Snd.on) unlockSound(); }, { capture: true, passive: true });
     $("btnFs").addEventListener("click", toggleFs);
     $("btnFsExit").addEventListener("click", function () { setFs(false); });
     ["fullscreenchange", "webkitfullscreenchange"].forEach(function (ev) {
@@ -1004,6 +1122,7 @@
     });
     window.addEventListener("resize", function () { if (S.fs) fitFs(); });
 
+    Snd.on = loadSound();
     const h = parseHash();
     if (h.room || h.state) {
       joinFromHash(h);
@@ -1032,7 +1151,7 @@
       return {
         phase: S.phase, mode: S.mode, room: S.room, side: S.side, removed: S.removed.slice(),
         sel: S.sel, targets: S.targets.slice(), promo: S.promo, conn: Mq.state, waiting: S.waiting,
-        me: meSide(), flip: S.flip, thinking: S.thinking, preset: S.presetId, fs: S.fs,
+        me: meSide(), flip: S.flip, thinking: S.thinking, preset: S.presetId, fs: S.fs, sound: Snd.on,
         broker: liveBroker()
       };
     },
@@ -1068,6 +1187,8 @@
         flipLab: $("btnFlip").textContent,
         fs: S.fs, fsClass: document.documentElement.classList.contains("fs"),
         fsExitHidden: $("btnFsExit").hidden, fsLab: $("btnFs").textContent,
+        soundLab: $("btnSound").textContent,
+        soundPressed: $("btnSound").getAttribute("aria-pressed"),
         boardW: Math.round($("board").getBoundingClientRect().width),
         boardH: Math.round($("board").getBoundingClientRect().height)
       };
@@ -1076,7 +1197,13 @@
     onSquare: onSquare, play: playUci, playLocal: playLocal, playRemote: playRemote,
     enterSetup: enterSetup, rematch: rematch, doResign: doResign, flip: flip, askHint: askHint,
     setSide: setSide, applyPreset: applyPreset, randomHandicap: randomHandicap, setNames: setNames,
-    setFs: setFs, toggleFs: toggleFs,
+    setFs: setFs, toggleFs: toggleFs, toggleSound: toggleSound, playSound: playSound,
+    sound: function () {
+      return {
+        on: Snd.on, last: Snd.last, log: Snd.log.slice(), count: Snd.count,
+        ctx: Snd.ctx ? Snd.ctx.state : "none", plan: Core.soundPlan(Snd.last).length
+      };
+    },
     inviteUrl: inviteUrl, copyInvite: copyInvite, relayState: function () { return Mq.state; }
   };
 

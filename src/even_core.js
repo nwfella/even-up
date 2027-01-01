@@ -332,8 +332,53 @@ function EvenCoreFactory(CH) {
     return out;
   }
 
+  /* ---------------- sound: pure note plans, synthesised by the page ----------------
+     Nothing is downloaded and nothing is stored: every effect is a short list of
+     voices the DOM layer plays through WebAudio. { t: start ms, f: Hz, d: ms,
+     g: 0..1, w: wave } is a tone; { t, n: band-pass Hz, d, g } is a noise knock
+     for a piece landing on wood. Checkmate is the one multi-tone figure. */
+  const SOUND = {
+    move:    [{ t: 0, f: 300, d: 70, g: 0.20, w: "triangle" }, { t: 0, n: 1500, d: 40, g: 0.10 }],
+    capture: [{ t: 0, f: 172, d: 110, g: 0.24, w: "triangle" }, { t: 0, n: 900, d: 60, g: 0.16 },
+              { t: 45, f: 118, d: 95, g: 0.12, w: "sine" }],
+    check:   [{ t: 0, f: 300, d: 70, g: 0.20, w: "triangle" }, { t: 0, n: 1500, d: 40, g: 0.10 },
+              { t: 95, f: 660, d: 120, g: 0.15, w: "sine" }],
+    promote: [{ t: 0, f: 392, d: 90, g: 0.18, w: "triangle" }, { t: 100, f: 587, d: 140, g: 0.18, w: "triangle" }],
+    mate:    [{ t: 0, f: 392, d: 130, g: 0.20, w: "triangle" }, { t: 150, f: 523, d: 130, g: 0.20, w: "triangle" },
+              { t: 300, f: 659, d: 130, g: 0.20, w: "triangle" }, { t: 450, f: 784, d: 280, g: 0.22, w: "triangle" },
+              { t: 450, f: 196, d: 520, g: 0.10, w: "sine" }],
+    draw:    [{ t: 0, f: 392, d: 150, g: 0.16, w: "sine" }, { t: 165, f: 277, d: 230, g: 0.16, w: "sine" }],
+    resign:  [{ t: 0, f: 330, d: 150, g: 0.16, w: "sine" }, { t: 165, f: 220, d: 270, g: 0.14, w: "sine" }]
+  };
+  const SOUND_EVENTS = Object.keys(SOUND);
+
+  /* a copy, so a caller cannot edit the table by accident */
+  function soundPlan(ev) {
+    const p = SOUND[ev];
+    return Array.isArray(p) ? p.map(function (v) { return Object.assign({}, v); }) : [];
+  }
+
+  /* which sound a change of position calls for. prev/next are plain summaries:
+     { mv, kind, pieces, check, promo }. A single move is one sound; the end of
+     the game outranks whatever the move itself would have said. */
+  function soundEvent(prev, next) {
+    if (!prev || !next) return "";
+    const k = next.kind;
+    if (k === "checkmate") return "mate";
+    if (k === "stalemate" || k === "draw") return "draw";
+    if (k === "resign") return "resign";
+    if (next.mv > prev.mv) {
+      if (next.promo) return "promote";
+      if (next.pieces < prev.pieces) return "capture";
+      if (next.check) return "check";
+      return "move";
+    }
+    return "";
+  }
+
   return {
     WHITE, BLACK, VALUE, TYPE_NAME, INITIAL, ARMY, ORDER, PRESETS,
+    SOUND_EVENTS, soundPlan, soundEvent,
     other, colorOf, placeSq, cleanName, points,
     buildFen, placementMap, removedFromFen, materialOf,
     newState, normalizeState, replay, statusOf, view,

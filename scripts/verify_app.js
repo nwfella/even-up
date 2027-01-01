@@ -461,6 +461,81 @@ check("there is a hidden-control audit target ([hidden] attributes exist)", (htm
 check("no setTimeout/setInterval inside the core", !/\bsetTimeout\s*\(/.test(code));
 check("no engine opponent is wired in (no search in core callers except the hint)", (domSrc.match(/searchBest\(/g) || []).length >= 1);
 
+/* ---------------- 11. sound: notes, not files ---------------- */
+console.log("\n== 11. sound ==");
+["move", "capture", "check", "promote", "mate", "draw", "resign"].forEach((ev) => {
+  const p = Core.soundPlan(ev);
+  check(ev + ": has a plan", Array.isArray(p) && p.length > 0, String(p && p.length));
+  const shape = p.every((v) => typeof v.d === "number" && v.d > 0 && v.d <= 800 &&
+    typeof v.g === "number" && v.g > 0 && v.g <= 1 &&
+    typeof v.t === "number" && v.t >= 0 && v.t <= 1200 &&
+    ((typeof v.f === "number" && v.f >= 60 && v.f <= 2000) || (typeof v.n === "number" && v.n >= 200 && v.n <= 6000)));
+  check(ev + ": every voice is bounded (t<=1200, d<=800, g<=1, f 60..2000 or noise 200..6000)", shape, JSON.stringify(p));
+  check(ev + ": starts at once and ends inside 1.6 s", p[0].t <= 50 && Math.max.apply(null, p.map((v) => v.t + v.d)) <= 1600,
+    "ends " + Math.max.apply(null, p.map((v) => v.t + v.d)) + "ms");
+});
+eq("an unknown event has no plan", Core.soundPlan("nope").length, 0);
+eq("no event, no plan", Core.soundPlan(undefined).length, 0);
+check("soundPlan hands back copies, not the table", (function () {
+  const a = Core.soundPlan("move"); a[0].f = 1; a[0].d = 99999;
+  return Core.soundPlan("move")[0].f !== 1 && Core.soundPlan("move")[0].d !== 99999;
+})());
+eq("the seven sounds are exactly the ones offered", Core.SOUND_EVENTS.slice().sort().join(","), "capture,check,draw,mate,move,promote,resign");
+
+const mate = Core.soundPlan("mate");
+const mateTones = mate.filter((v) => typeof v.f === "number");
+const movePlan = Core.soundPlan("move");
+const capPlan = Core.soundPlan("capture");
+const moveTones = movePlan.filter((v) => typeof v.f === "number");
+const capTones = capPlan.filter((v) => typeof v.f === "number");
+check("checkmate is a multi-tone figure: four or more tones", mateTones.length >= 4, String(mateTones.length));
+check("checkmate's four struck tones climb", mateTones.slice(0, 4).every((v, i) => i === 0 || v.f > mateTones[i - 1].f), mateTones.slice(0, 4).map((v) => v.f).join(","));
+check("checkmate lands on a low root under the top note", mateTones.length === 5 && mateTones[4].f < mateTones[0].f && mateTones[4].t === mateTones[3].t && mateTones[4].d >= mateTones[3].d,
+  JSON.stringify(mateTones[4]));
+check("checkmate's tones are struck in sequence, not together",
+  mateTones.slice(0, 4).every((v, i) => i === 0 || v.t > mateTones[i - 1].t), mateTones.map((v) => v.t).join(","));
+check("checkmate resolves onto a held tone", mateTones[3].d >= 200 && mateTones[3].t + mateTones[3].d >= 600,
+  mateTones[3].d + "ms ending at " + (mateTones[3].t + mateTones[3].d));
+check("checkmate is longer than any single move", Math.max.apply(null, mate.map((v) => v.t + v.d)) > 2 * Math.max.apply(null, movePlan.map((v) => v.t + v.d)));
+check("a quiet move is one tone and a knock", moveTones.length === 1 && movePlan.some((v) => v.n), JSON.stringify(movePlan));
+check("a capture is lower and heavier than a quiet move",
+  capTones[0].f < moveTones[0].f && capTones[0].d > moveTones[0].d && capPlan.some((v) => v.n),
+  capTones[0].f + "Hz " + capTones[0].d + "ms");
+check("promotion rises two notes", (function () {
+  const t = Core.soundPlan("promote").filter((v) => v.f);
+  return t.length === 2 && t[1].f > t[0].f && t[1].t > t[0].t;
+})());
+check("draw and resign fall", ["draw", "resign"].every((ev) => {
+  const t = Core.soundPlan(ev).filter((v) => v.f);
+  return t.length === 2 && t[1].f < t[0].f && t[1].t > t[0].t;
+}));
+check("check is a move plus a ping", (function () {
+  const t = Core.soundPlan("check").filter((v) => v.f);
+  return t.length === 2 && t[0].f === moveTones[0].f && t[1].f > t[0].f && t[1].t >= 60;
+})());
+
+/* which sound a change of position calls for */
+const SG = (mv, kind, pieces, check, promo) => ({ mv, kind: kind, pieces: pieces, check: !!check, promo: !!promo });
+eq("a quiet move says move", Core.soundEvent(SG(1, "play", 32), SG(2, "play", 32)), "move");
+eq("a capture says capture", Core.soundEvent(SG(1, "play", 32), SG(2, "play", 31)), "capture");
+eq("a checking move says check", Core.soundEvent(SG(1, "play", 32), SG(2, "play", 32, true)), "check");
+eq("a promotion says promote", Core.soundEvent(SG(1, "play", 32), SG(2, "play", 32, false, true)), "promote");
+eq("checkmate outranks the move that made it", Core.soundEvent(SG(1, "play", 32), SG(2, "checkmate", 32)), "mate");
+eq("stalemate is the draw sound", Core.soundEvent(SG(1, "play", 32), SG(2, "stalemate", 32)), "draw");
+eq("a fifty-move or repetition draw is the draw sound", Core.soundEvent(SG(1, "play", 32), SG(2, "draw", 32)), "draw");
+eq("resignation has its own sound", Core.soundEvent(SG(1, "play", 32), SG(1, "resign", 32)), "resign");
+eq("the same position again is silent", Core.soundEvent(SG(2, "play", 32), SG(2, "play", 32)), "");
+eq("nothing to compare is silent", Core.soundEvent(null, SG(1, "play", 32)), "");
+eq("a broken position is silent", Core.soundEvent(SG(1, "play", 32), SG(1, "broken", 32)), "");
+
+/* the page synthesises sound: no audio files, and an off switch that is remembered */
+check("no audio files are shipped", !/\.(mp3|wav|ogg|m4a|aac|flac)\b/i.test(html) && !/<audio[\s>]/i.test(html));
+check("sound is synthesised with WebAudio", /AudioContext/.test(domSrc) && /createOscillator\(\)/.test(domSrc) && /createBufferSource\(\)/.test(domSrc));
+check("every sound asked for comes from the core's table", /Core\.soundPlan\(/.test(domSrc) && /Core\.soundEvent\(/.test(domSrc));
+check("sound has a switch that is remembered per browser", /LS_SOUND = "evenup\.sound"/.test(domSrc) && /localStorage\.setItem\(LS_SOUND/.test(domSrc));
+check("the switch is an accessible pressed button", /id="btnSound"[^>]*aria-pressed="true"/.test(html));
+check("audio is unlocked on a gesture (autoplay policy)", /addEventListener\("pointerdown"[\s\S]{0,80}unlockSound/.test(domSrc));
+
 /* ---------------- summary ---------------- */
 console.log("\n=========================================");
 console.log("pass " + pass + "   fail " + fail);

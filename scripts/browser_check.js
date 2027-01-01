@@ -615,6 +615,76 @@ const BOARD_VS_CORE = `
     await setSelect(api, "selTheme", "midnight");
     await sleep(150);
 
+
+    /* ============================================================ */
+    /* sound: move, capture, check, checkmate, and the off switch     */
+    /* ============================================================ */
+    console.log("\n-- sound --");
+    await J(api, "const h=window.EVENUP; h.enterSetup(true); document.querySelector('[data-preset=\"even\"]').click(); h.setNames('Schlibbs','Nate'); h.playLocal(); return 1;");
+    await sleep(200);
+    let sn = await J(api, "const h=window.EVENUP; return {s:h.state(), d:h.dom(), snd:h.sound()};");
+    eq("sound is on out of the box", sn.s.sound, true);
+    eq("the switch reads Sound on", sn.d.soundLab, "Sound on");
+    eq("the switch is a pressed button", sn.d.soundPressed, "true");
+    const snBase = sn.snd.count;
+    eq("starting a fresh game makes no sound of its own", sn.snd.count, snBase);
+
+    /* a real click on a real square */
+    await clickSq(api, "e2");
+    await clickSq(api, "e4");
+    sn = await J(api, "return window.EVENUP.sound();");
+    eq("playing a move makes the move sound", sn.last, "move");
+    eq("one move, one sound", sn.count, snBase + 1);
+
+    /* 1...d5 2.exd5 — a capture */
+    await J(api, "window.EVENUP.play('d7d5'); return 1;");
+    await sleep(90);
+    await clickSq(api, "e4");
+    await clickSq(api, "d5");
+    sn = await J(api, "return window.EVENUP.sound();");
+    eq("a capture sounds like a capture", sn.last, "capture");
+
+    /* 2...Qxd5 3.Bb5+ — a check */
+    await J(api, "const h=window.EVENUP; h.play('d8d5'); h.play('f1b5'); return 1;");
+    sn = JSON.parse(await J(api, "const h=window.EVENUP; return JSON.stringify({snd:h.sound(), sans:h.view().sans, status:h.view().status});"));
+    check("the bishop move really is check", /\+/.test(sn.sans[sn.sans.length - 1]), sn.sans.join(" "));
+    eq("a check has its own sound", sn.snd.last, "check");
+
+    /* the switch silences it */
+    await clickBtn(api, "btnSound");
+    sn = await J(api, "const h=window.EVENUP; return {s:h.state(), d:h.dom(), snd:h.sound()};");
+    eq("the switch turns sound off", sn.s.sound, false);
+    eq("the label follows the switch", sn.d.soundLab, "Sound off");
+    eq("the pressed state clears", sn.d.soundPressed, "false");
+    const quietCount = sn.snd.count;
+    await J(api, "window.EVENUP.play('c7c6'); return 1;");   /* has to answer the check on the e-file diagonal */
+    await sleep(120);
+    eq("no sound while it is switched off", await J(api, "return window.EVENUP.sound().count;"), quietCount);
+    eq("the move itself still happened", await J(api, "return window.EVENUP.game().mv.length;"), 6);
+    eq("the setting is written down", await J(api, "return localStorage.getItem('evenup.sound');"), "off");
+
+    /* it survives a reload */
+    check("reload keeps the app ready", (await reloadReady(api)) === true);
+    sn = await J(api, "const h=window.EVENUP; return {s:h.state(), d:h.dom(), snd:h.sound()};");
+    eq("the setting survives a reload", sn.s.sound, false);
+    eq("the reloaded button still reads Sound off", sn.d.soundLab, "Sound off");
+    eq("restoring a game on load is silent", sn.snd.count, 0);
+
+    /* back on: the checkmate figure */
+    await clickBtn(api, "btnSound");
+    sn = await J(api, "const h=window.EVENUP; return {s:h.state(), snd:h.sound()};");
+    eq("the switch turns sound back on", sn.s.sound, true);
+    eq("switching it on ticks once so you hear it", sn.snd.last, "move");
+    await J(api, "const h=window.EVENUP; h.enterSetup(true); document.querySelector('[data-preset=\"even\"]').click(); h.playLocal(); ['f2f3','e7e5','g2g4','d8h4'].forEach(u=>h.play(u)); return 1;");
+    await sleep(200);
+    sn = await J(api, "const h=window.EVENUP; return {snd:h.sound(), sans:h.view().sans, status:h.view().status};");
+    eq("the line ends in checkmate", sn.status.kind, "checkmate");
+    eq("the mating move is the queen's", sn.sans[3], "Qh4#");
+    eq("checkmate plays the checkmate figure", sn.snd.last, "mate");
+    check("the checkmate figure is multi-tone (four struck tones and a held root)", sn.snd.plan >= 5, String(sn.snd.plan));
+    check("an audio context is really running in the page", (await J(api, "return window.EVENUP.sound().ctx;")) !== "none", await J(api, "return window.EVENUP.sound().ctx;"));
+    check("no console errors after the sound checks", appErrors(api).length === 0, appErrors(api).slice(0, 3).join(" | "));
+
     /* ---------------- screenshots for review ---------------- */
     await J(api, "try{localStorage.removeItem('evenup.v1');}catch(e){} return true;");
     await api.send("Page.navigate", { url: "about:blank" });
